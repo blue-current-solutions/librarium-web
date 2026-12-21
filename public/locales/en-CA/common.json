@@ -1042,5 +1042,12 @@
     "wrong_type": "That file isn't a PNG, JPEG, GIF or WebP image.",
     "no_permission": "You don't have permission to change this.",
     "failed": "The upload didn't go through. Try again."
+  },
+  "provider_search": {
+    "no_results": "No results found.",
+    "unreachable_one": "{{names}} couldn't be reached.",
+    "unreachable_other": "{{names}} couldn't be reached.",
+    "missed_one": "{{names}} didn't answer in time.",
+    "missed_other": "{{names}} didn't answer in time."
   }
 }
