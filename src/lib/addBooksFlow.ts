@@ -94,7 +94,9 @@ export async function learnFromPair(callApi: CallApi, upc: string, isbn13: strin
  * Adds a looked-up book at the destination: filed on its place, with its
  * cover, the scanned code, the read status and the list. Only the create
  * itself can fail the add; the rest is best-effort, since the book is there
- * either way.
+ * either way. A cover that didn't come is still worth telling the user about,
+ * or the book just looks like one nobody had a cover for: onCoverError hears
+ * of it.
  */
 export async function addLookedUpBook(
   callApi: CallApi,
@@ -102,6 +104,7 @@ export async function addLookedUpBook(
   destination: Destination,
   mediaTypes: readonly MediaType[],
   identifier: ScannedIdentifier | null,
+  onCoverError?: (err: unknown) => void,
 ): Promise<Book> {
   const lib = destination.libraryId
   const body = createBookBody(result, destination, mediaTypes, identifier)
@@ -123,7 +126,7 @@ export async function addLookedUpBook(
     followUps.push(callApi(`/api/v1/libraries/${lib}/books/${book.id}/cover/fetch`, {
       method: 'POST',
       body: JSON.stringify({ url: result.cover_url }),
-    }))
+    }).catch(err => onCoverError?.(err)))
   }
   if (identifier) followUps.push(attachIdentifier(callApi, lib, book.id, identifier, result.isbn_13 ?? ''))
   if (destination.readStatus !== 'unread') {

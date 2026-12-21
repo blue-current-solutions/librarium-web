@@ -11,6 +11,7 @@ import EditBookModal from '../../components/EditBookModal'
 import LoanFormModal from '../../components/LoanFormModal'
 import BookCover from '../../components/BookCover'
 import { useToast } from '../../components/Toast'
+import { coverFetchError } from '../../lib/coverFetch'
 import BookContents from '../../components/BookContents'
 import BookLists from '../../components/BookLists'
 import BookReaders from '../../components/BookReaders'
@@ -1192,6 +1193,8 @@ function toMergedFromSingle(r: ISBNLookupResult): MergedBookResult {
 
 function MergedMetadataModal({ book, editions, libraryId, bookId, onClose, onApplied }: MergedMetadataModalProps) {
   const { callApi } = useAuth()
+  const { t } = useTranslation()
+  const toast = useToast()
   const primaryEdition = editions.find(e => e.is_primary) ?? editions[0] ?? null
   const [mode, setMode] = useState<'isbn' | 'search'>('isbn')
   const [isbnInput, setIsbnInput] = useState(primaryEdition?.isbn_13 || primaryEdition?.isbn_10 || '')
@@ -1384,7 +1387,11 @@ function MergedMetadataModal({ book, editions, libraryId, bookId, onClose, onApp
           await callApi(`/api/v1/libraries/${libraryId}/books/${bookId}/cover/fetch`, {
             method: 'POST', body: JSON.stringify({ url: merged.covers[selectedCoverIdx].cover_url }),
           })
-        } catch { /* non-fatal */ }
+        } catch (err) {
+          // The metadata above is saved, so the dialog still closes; the
+          // toast outlives it and says the cover is the part that didn't land.
+          toast.show(coverFetchError(err, t), { variant: 'error' })
+        }
       }
 
       onApplied(); onClose()

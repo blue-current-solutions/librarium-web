@@ -1042,5 +1042,14 @@
     "wrong_type": "That file isn't a PNG, JPEG, GIF or WebP image.",
     "no_permission": "You don't have permission to change this.",
     "failed": "The upload didn't go through. Try again."
+  },
+  "covers": {
+    "no_cover": "No cover",
+    "fetch_failed": "Couldn't fetch the cover. You can add one from the book's page.",
+    "fetch_failed_reason": "Couldn't fetch the cover: {{reason}}",
+    "fetch_timeout": "The cover's website took too long to answer, so the book has no cover yet.",
+    "fetch_failed_for_book": "{{title}}: {{message}}",
+    "fetch_failed_many_one": "Couldn't fetch the cover for {{count}} book.",
+    "fetch_failed_many_other": "Couldn't fetch covers for {{count}} books."
   }
 }
