@@ -985,5 +985,10 @@
     "wrong_type": "このファイルはPNG、JPEG、GIF、WebPの画像ではありません。",
     "no_permission": "これを変更する権限がありません。",
     "failed": "アップロードできませんでした。もう一度お試しください。"
+  },
+  "provider_search": {
+    "no_results": "結果が見つかりませんでした。",
+    "unreachable_other": "{{names}}に接続できませんでした。",
+    "missed_other": "{{names}}から時間内に応答がありませんでした。"
   }
 }
