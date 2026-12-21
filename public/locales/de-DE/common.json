@@ -633,6 +633,15 @@
     "searching": "Suche läuft…"
   },
   "book_series": {
+    "position_invalid": "Verwende Bandnummern von 0 bis 99.999,9 mit höchstens einer Nachkommastelle.",
+    "add_partial": "„{{title}}“ wurde gespeichert, aber nicht alle Reihenzuordnungen konnten gespeichert werden. Öffne das gespeicherte Buch, um seine Reihen zu prüfen, und füge es nicht erneut hinzu.",
+    "create_partial": "Die Reihe wurde erstellt, aber das Buch wurde nicht hinzugefügt. Speichere erneut, um die Zuordnung zu wiederholen, ohne eine weitere Reihe zu erstellen.",
+    "arcs_additive": "Füge die ausgewählten Handlungsbögen hinzu, ohne vorhandene zu ersetzen.",
+    "arcs_legacy_warning": "Dieser Server ist möglicherweise älter. Ältere Server ersetzen beim Annehmen eines Vorschlags die vorhandenen Handlungsbögen. Fortfahren?",
+    "arcs_assign_unsorted": "Ordne passende unsortierte Bücher den neuen Handlungsbögen zu, auch zuvor als unsortiert markierte Bücher.",
+    "arcs_create_selected": "Ausgewählte Handlungsbögen erstellen",
+    "view_saved_book": "Gespeichertes Buch öffnen",
+    "edit_partial": "Die Buchdaten wurden gespeichert, aber nicht alle Änderungen an den Reihenzuordnungen konnten gespeichert werden.",
     "add": "+ Zu einer Reihe hinzufügen",
     "end": "Bis",
     "end_before_start": "Der letzte Band liegt vor dem ersten.",

@@ -633,6 +633,15 @@
     "searching": "Recherche…"
   },
   "book_series": {
+    "position_invalid": "Utilisez des numéros de tome de 0 à 99 999,9, avec une seule décimale au maximum.",
+    "add_partial": "« {{title}} » a été enregistré, mais pas tous ses rattachements à des séries. Ouvrez le livre enregistré pour vérifier ses séries ; ne l’ajoutez pas de nouveau.",
+    "create_partial": "La série a été créée, mais le livre n’y a pas été ajouté. Enregistrez à nouveau pour réessayer sans créer une autre série.",
+    "arcs_additive": "Ajoutez les arcs sélectionnés sans remplacer les arcs existants.",
+    "arcs_legacy_warning": "Ce serveur est peut-être ancien. Les anciens serveurs remplacent les arcs existants lorsque vous acceptez une proposition. Continuer ?",
+    "arcs_assign_unsorted": "Classez les livres non classés admissibles dans les nouveaux arcs, y compris ceux précédemment déplacés vers les non classés.",
+    "arcs_create_selected": "Créer les arcs sélectionnés",
+    "view_saved_book": "Ouvrir le livre enregistré",
+    "edit_partial": "Les informations du livre ont été enregistrées, mais pas toutes les modifications de ses séries.",
     "add": "+ Ajouter à une série",
     "end": "À",
     "end_before_start": "Le dernier volume précède le premier.",

@@ -13,7 +13,7 @@ import { useToast } from '../../components/Toast'
 import AddBooksDialog from '../../components/addBooks/AddBooksDialog'
 import EditBookModal from '../../components/EditBookModal'
 import SeriesPositionInput from '../../components/SeriesPositionInput'
-import { coveredPositions, formatPosition, formatSpan, lastPosition, parseSpanEnd, spanEndsBeforeStart } from '../../lib/seriesSpan'
+import { coveredPositions, formatPosition, formatSpan, lastPosition, parseSpanEnd, seriesPositionError } from '../../lib/seriesSpan'
 import {
   allConditions,
   conditionLabel,
@@ -1544,9 +1544,11 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
   )
   // The last volume an omnibus covers. Blank for an ordinary volume.
   const [positionEnd, setPositionEnd] = useState(
-    editEntry?.position_end != null ? String(editEntry.position_end) : ''
+    editEntry?.stored_position_end != null ? String(editEntry.stored_position_end) : ''
   )
-  const endBeforeStart = spanEndsBeforeStart(position, positionEnd)
+  const positionError = seriesPositionError(position, positionEnd)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const isFirstRun = useRef(true)
 
@@ -1568,19 +1570,26 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selected || endBeforeStart) return
-    await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books`, {
-      method: 'POST',
-      // position_end always goes, null when blank, so emptying the box on an
-      // edit clears a span that was saved before.
-      body: JSON.stringify({
-        book_id: selected.id,
-        position: Number(position) || 1,
-        position_end: parseSpanEnd(positionEnd),
-      }),
-    }).catch(() => {})
- onSaved()
- }
+    if (!selected || !position || saving || positionError) return
+    setSaving(true)
+    setSaveFailed(false)
+    try {
+      await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books`, {
+        method: 'POST',
+        // Null explicitly clears a saved span.
+        body: JSON.stringify({
+          book_id: selected.id,
+          position: Number(position),
+          position_end: parseSpanEnd(positionEnd),
+        }),
+      })
+      onSaved()
+    } catch {
+      setSaveFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
 
  return (
  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -1646,18 +1655,15 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
               <SeriesPositionInput id="series-entry-end" value={positionEnd}
                 onChange={e => setPositionEnd(e.target.value)}
                 placeholder={t('book_series.end_placeholder', { defaultValue: 'For an omnibus, e.g. 3' })}
-                aria-invalid={endBeforeStart}
+                aria-invalid={!!positionError}
                 className="w-full rounded-lg border border-line-strong bg-surface text-content px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
-              {endBeforeStart && (
-                <p className="mt-1 text-xs text-danger">
-                  {t('book_series.end_before_start', { defaultValue: 'The last volume comes before the first.' })}
-                </p>
-              )}
+              {positionError && <p className="mt-1 text-xs text-danger">{t(positionError)}</p>}
+              {saveFailed && <p role="alert" className="mt-1 text-xs text-danger">{t('book_series.failed')}</p>}
             </div>
  <div className="flex gap-3 pt-1">
  <button type="button" onClick={onClose}
  className="flex-1 rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-content-secondary hover:bg-surface-muted transition-colors">Cancel</button>
- <button type="submit" disabled={!selected || !position || endBeforeStart}
+ <button type="submit" disabled={!selected || !position || saving || !!positionError}
  className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors">
  {editEntry ? 'Save' : 'Add'}
             </button>
@@ -2351,9 +2357,10 @@ function SeriesMetadataProposalCard({ proposal, onAccept, onReject }: { proposal
 }
 
 function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject }: { proposal: AIMetadataProposal; existingArcCount: number; onAccept: (id: string, body?: Record<string, unknown>) => void; onReject: (id: string) => void }) {
+ const { t } = useTranslation()
  const payload = proposal.payload as SeriesArcsPayload
  const [selected, setSelected] = useState<Set<number>>(new Set(payload.arcs?.map((_, i) => i) ?? []))
- const [assignBooks, setAssignBooks] = useState(true)
+ const [assignBooks, setAssignBooks] = useState(false)
 
  if (!payload.arcs || payload.arcs.length === 0) {
  return (
@@ -2370,17 +2377,13 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
 
   const apply = () => {
     if (selected.size === 0) return
-    if (existingArcCount > 0) {
-      const msg = `This will delete the ${existingArcCount} existing arc${existingArcCount === 1 ? '' : 's'} on this series and replace ${existingArcCount === 1 ? 'it' : 'them'} with ${selected.size} new arc${selected.size === 1 ? '' : 's'}. Books will be re-grouped by the new volume ranges. Continue?`
-      if (!confirm(msg)) return
-    }
+    // Older servers still replace arcs on proposal acceptance.
+    if (existingArcCount > 0 && !confirm(t('book_series.arcs_legacy_warning'))) return
     const all = selected.size === payload.arcs.length
     const body: Record<string, unknown> = { assign_books: assignBooks }
     if (!all) body.arc_indices = Array.from(selected).sort((a, b) => a - b)
     onAccept(proposal.id, body)
   }
-
-  const isReplace = existingArcCount > 0
 
   return (
     <div className="rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/40 dark:bg-purple-950/30 p-4">
@@ -2388,9 +2391,7 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
         <div>
           <p className="text-sm font-semibold text-purple-900 dark:text-purple-200">AI suggestion: arcs</p>
           <p className="text-xs text-purple-700/80 dark:text-purple-300/70">
-            {isReplace
-              ? `Accepting will replace the ${existingArcCount} existing arc${existingArcCount === 1 ? '' : 's'} on this series.`
-              : 'Pick which arcs to create.'}
+            {t('book_series.arcs_additive')}
           </p>
         </div>
         <button onClick={() => onReject(proposal.id)} className="text-xs text-content-muted hover:text-danger">Dismiss</button>
@@ -2415,7 +2416,7 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
       <label className="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
         <input type="checkbox" checked={assignBooks} onChange={e => setAssignBooks(e.target.checked)}
           className="h-4 w-4 rounded border-line-strong" />
-        <span className="text-xs text-content-secondary">Auto-assign books in suggested ranges to their arcs</span>
+        <span className="text-xs text-content-secondary">{t('book_series.arcs_assign_unsorted')}</span>
       </label>
       <div className="flex gap-2 justify-end">
         <button onClick={() => onReject(proposal.id)}
@@ -2424,7 +2425,7 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
         </button>
         <button onClick={apply} disabled={selected.size === 0}
           className="rounded-md bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-700 disabled:opacity-50">
-          {isReplace ? 'Replace arcs' : 'Create selected arcs'}
+          {t('book_series.arcs_create_selected')}
         </button>
       </div>
     </div>

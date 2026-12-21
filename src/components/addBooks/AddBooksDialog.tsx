@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import type { Book, CopyLocation, ISBNLookupResult, Library, MediaType } from '../../types'
@@ -158,11 +159,13 @@ export default function AddBooksDialog({
     }
   }
 
+  const [partialAdd, setPartialAdd] = useState<{ book: Book; libraryId: string } | null>(null)
   const library = libraries.find(l => l.id === shown.libraryId)
   const where = [library?.name, shown.locationId ? pathOf(shown.locationId, places).at(-1) : null].filter(Boolean).join(' › ')
   const addLabel = t('add_books.add_to', { where, defaultValue: 'Add to {{where}}' })
 
   const added = (book: Book, wasNew: boolean) => {
+    setPartialAdd(null)
     lastSaved.current = book
     const at = shown
     toast.show(t('add_books.added', { title: book.title, defaultValue: 'Added {{title}}' }), {
@@ -264,8 +267,11 @@ export default function AddBooksDialog({
             key={`${shown.libraryId}:${manual.result?.isbn_13 ?? manual.barcode ?? ''}`}
             mediaTypes={mediaTypes}
             onClose={() => setManual(null)}
-            onSaved={book => {
-              added(book, manual.wasNew ?? true)
+            onSaved={(book, outcome) => {
+              if (outcome?.seriesIncomplete) {
+                lastSaved.current = book
+                setPartialAdd({ book, libraryId: shown.libraryId })
+              } else added(book, manual.wasNew ?? true)
               setManual(null)
               if (mode === 'one') setOneRound(r => r + 1)
             }}
@@ -278,6 +284,14 @@ export default function AddBooksDialog({
               addLabel,
             }}
           />
+        )}
+        {!manual && partialAdd && (
+          <div role="alert" className="mx-5 mt-4 rounded-lg border border-warning-line bg-warning-surface p-3 text-sm text-warning-strong">
+            {t('book_series.add_partial', { title: partialAdd.book.title })}{' '}
+            <Link to={`/libraries/${partialAdd.libraryId}/books/${partialAdd.book.id}`} onClick={close} className="font-medium underline">
+              {t('book_series.view_saved_book')}
+            </Link>
+          </div>
         )}
         {/* Kept mounted under the form, so a queue's lookups carry on. */}
         <div className="flex-1 overflow-y-auto px-5 py-5" hidden={!!manual}>

@@ -5,11 +5,11 @@
 // Shared by the edit form and the add form, so a book can go into its series
 // while it's being added rather than after.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../auth/AuthContext'
 import type { SeriesRowDraft } from '../lib/seriesRows'
-import { spanEndsBeforeStart } from '../lib/seriesSpan'
+import { seriesPositionError } from '../lib/seriesSpan'
 import type { Series } from '../types'
 import SeriesPositionInput from './SeriesPositionInput'
 
@@ -22,6 +22,7 @@ export default function SeriesRowsField({ libraryId, rows, onChange, inputCls, l
 }) {
   const { callApi } = useAuth()
   const { t } = useTranslation()
+  const id = useId()
   const [allSeries, setAllSeries] = useState<Series[]>([])
 
   useEffect(() => {
@@ -41,55 +42,61 @@ export default function SeriesRowsField({ libraryId, rows, onChange, inputCls, l
     <div>
       <label className={labelCls}>Series</label>
       <div className="space-y-2">
-        {rows.map((row, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <select
-              className={inputCls}
-              value={row.seriesId}
-              onChange={e => set(i, { seriesId: e.target.value })}
-              aria-label="Series"
-            >
-              <option value="">Pick a series…</option>
-              {allSeries
-                // Already on another row, so it cannot be picked twice
-                // and made to hold two positions at once.
-                .filter(x => x.id === row.seriesId
-                  || !rows.some(r => r.seriesId === x.id))
-                .map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-            <SeriesPositionInput
-              // Novellas and specials are numbered 0.1 or 4.5, which is
-              // why the column is numeric.
-              className={inputCls}
-              style={{ width: '6rem' }}
-              value={row.position}
-              onChange={e => set(i, { position: e.target.value })}
-              placeholder="Vol."
-              aria-label="Volume number"
-            />
-            {/* The last volume an omnibus prints, so "Vols. 1-3" covers two
-                and three instead of sitting at one beside the single. */}
-            <span className="text-xs text-content-faint" aria-hidden="true">–</span>
-            <SeriesPositionInput
-              className={inputCls}
-              style={{ width: '6rem' }}
-              value={row.positionEnd}
-              onChange={e => set(i, { positionEnd: e.target.value })}
-              placeholder={t('book_series.end', { defaultValue: 'To' })}
-              aria-label={t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
-              aria-invalid={spanEndsBeforeStart(row.position, row.positionEnd)}
-              title={spanEndsBeforeStart(row.position, row.positionEnd)
-                ? t('book_series.end_before_start', { defaultValue: 'The last volume comes before the first.' })
-                : undefined}
-            />
-            <button type="button"
-              onClick={() => onChange(rows.filter((_, n) => n !== i))}
-              aria-label="Take out of this series"
-              className="rounded px-2 py-1 text-sm text-content-faint hover:bg-surface-inset hover:text-danger">
-              ×
-            </button>
-          </div>
-        ))}
+        {rows.map((row, i) => {
+          const error = row.seriesId ? seriesPositionError(row.position, row.positionEnd) : null
+          const errorId = `${id}-position-${i}`
+          return (
+            <div key={i}>
+              <div className="flex items-center gap-2">
+                <select
+                  className={inputCls}
+                  value={row.seriesId}
+                  onChange={e => set(i, { seriesId: e.target.value })}
+                  aria-label="Series"
+                >
+                  <option value="">Pick a series…</option>
+                  {allSeries
+                    // Already on another row, so it cannot be picked twice
+                    // and made to hold two positions at once.
+                    .filter(x => x.id === row.seriesId
+                      || !rows.some(r => r.seriesId === x.id))
+                    .map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+                <SeriesPositionInput
+                  // Novellas and specials are numbered 0.1 or 4.5, which is
+                  // why the column is numeric.
+                  className={inputCls}
+                  style={{ width: '6rem' }}
+                  value={row.position}
+                  onChange={e => set(i, { position: e.target.value })}
+                  placeholder="Vol."
+                  aria-label="Volume number"
+                  aria-describedby={error ? errorId : undefined}
+                />
+                {/* The last volume an omnibus prints, so "Vols. 1-3" covers two
+                    and three instead of sitting at one beside the single. */}
+                <span className="text-xs text-content-faint" aria-hidden="true">–</span>
+                <SeriesPositionInput
+                  className={inputCls}
+                  style={{ width: '6rem' }}
+                  value={row.positionEnd}
+                  onChange={e => set(i, { positionEnd: e.target.value })}
+                  placeholder={t('book_series.end', { defaultValue: 'To' })}
+                  aria-label={t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
+                  aria-invalid={error != null}
+                  aria-describedby={error ? errorId : undefined}
+                />
+                <button type="button"
+                  onClick={() => onChange(rows.filter((_, n) => n !== i))}
+                  aria-label="Take out of this series"
+                  className="rounded px-2 py-1 text-sm text-content-faint hover:bg-surface-inset hover:text-danger">
+                  ×
+                </button>
+              </div>
+              {error && <p id={errorId} className="mt-1 text-xs text-danger">{t(error)}</p>}
+            </div>
+          )
+        })}
         <button type="button"
           onClick={() => onChange([...rows, { seriesId: '', position: '', positionEnd: '' }])}
           className="rounded-lg border border-dashed border-line-strong px-3 py-1.5 text-xs text-content-tertiary hover:bg-surface-inset">

@@ -2,7 +2,8 @@
 // Copyright (C) 2026 FireBall1725
 
 import type { CallApi } from './lists'
-import { parseSpanEnd } from './seriesSpan'
+import { ApiError } from '../auth/AuthContext'
+import { parseSpanEnd, seriesPositionError } from './seriesSpan'
 import type { BookSeriesRef } from '../types'
 
 /**
@@ -11,12 +12,15 @@ import type { BookSeriesRef } from '../types'
  */
 export interface SeriesRowDraft { seriesId: string; position: string; positionEnd: string }
 
+export const hasInvalidSeriesRows = (rows: ReadonlyArray<SeriesRowDraft>) =>
+  rows.some(row => row.seriesId !== '' && seriesPositionError(row.position, row.positionEnd) != null)
+
 /** A book's memberships as form rows, for an edit form to start from. */
 export const seriesRowsFrom = (refs: ReadonlyArray<BookSeriesRef>): SeriesRowDraft[] =>
   refs.map(r => ({
     seriesId: r.series_id,
     position: String(r.position),
-    positionEnd: r.position_end != null ? String(r.position_end) : '',
+    positionEnd: r.stored_position_end != null ? String(r.stored_position_end) : '',
   }))
 
 // Writes the rows as a diff against what the book was in before; a new book
@@ -29,12 +33,19 @@ export async function saveSeriesRows(
   bookId: string,
   rows: SeriesRowDraft[],
   initial: ReadonlyMap<string, number>,
-) {
+): Promise<boolean> {
+  if (hasInvalidSeriesRows(rows)) return false
+  // Keep saving independent rows, but tell the caller if any write failed.
+  let saved = true
+  const reportFailure = () => { saved = false }
   const kept = new Set(rows.map(r => r.seriesId))
   for (const [seriesId] of initial) {
     if (!kept.has(seriesId))
       await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books/${bookId}`,
-        { method: 'DELETE' }).catch(() => {})
+        { method: 'DELETE' }).catch(err => {
+          // A retry may re-send a removal that already succeeded.
+          if (!(err instanceof ApiError && err.status === 404)) reportFailure()
+        })
   }
   for (const row of rows) {
     if (!row.seriesId) continue
@@ -47,6 +58,7 @@ export async function saveSeriesRows(
         position: row.position.trim() !== '' ? Number(row.position) : 1,
         position_end: parseSpanEnd(row.positionEnd),
       }),
-    }).catch(() => {})
+    }).catch(reportFailure)
   }
+  return saved
 }

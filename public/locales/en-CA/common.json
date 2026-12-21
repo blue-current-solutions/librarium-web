@@ -633,6 +633,15 @@
     "searching": "Searching…"
   },
   "book_series": {
+    "position_invalid": "Use volume numbers from 0 to 99,999.9, with at most one decimal place.",
+    "add_partial": "Saved “{{title}}”, but not all series memberships could be saved. Open the saved book to check its series; do not add it again.",
+    "create_partial": "The series was created, but the book was not added to it. Save again to retry the membership without creating another series.",
+    "arcs_additive": "Add the selected arcs without replacing existing ones.",
+    "arcs_legacy_warning": "This server may be older. Older servers replace existing arcs when you accept a proposal. Continue?",
+    "arcs_assign_unsorted": "File eligible Unsorted books into the new arcs, including books previously moved to Unsorted.",
+    "arcs_create_selected": "Create selected arcs",
+    "view_saved_book": "Open saved book",
+    "edit_partial": "Book details were saved, but not all series changes could be saved.",
     "add": "+ Add to a series",
     "end": "To",
     "end_before_start": "The last volume comes before the first.",

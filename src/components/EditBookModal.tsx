@@ -2,6 +2,7 @@
 // Copyright (C) 2026 fireball1725
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth, ApiError } from '../auth/AuthContext'
 import type { Book, Tag, Genre, MediaType, ContributorResult, BookEdition } from '../types'
 import { fetchLists, type SavedList } from '../lib/lists'
@@ -9,7 +10,7 @@ import ContributorRow from './ContributorRow'
 import { joinWithAbove } from '../lib/contributors'
 import MediaTypeSelect from './MediaTypeSelect'
 import SeriesRowsField from './SeriesRowsField'
-import { saveSeriesRows, seriesRowsFrom, type SeriesRowDraft } from '../lib/seriesRows'
+import { hasInvalidSeriesRows, saveSeriesRows, seriesRowsFrom, type SeriesRowDraft } from '../lib/seriesRows'
 import { AddEditionModal } from './AddEditionModal'
 
 interface BookFormContributor {
@@ -36,6 +37,7 @@ const formatBadgeClass = (fmt: string) => {
 
 export default function EditBookModal({ libraryId, book, onClose, onSaved, initialTab = 'details' }: Props) {
   const { callApi } = useAuth()
+  const { t: translate } = useTranslation()
   const [tab, setTab] = useState<'details' | 'editions'>(initialTab)
 
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function EditBookModal({ libraryId, book, onClose, onSaved, initi
   const [allShelves, setAllShelves] = useState<SavedList[]>([])
   const [initialShelfIds, setInitialShelfIds] = useState<Set<string>>(new Set())
   const [selectedShelfIds, setSelectedShelfIds] = useState<Set<string>>(new Set())
+  const invalidSeries = hasInvalidSeriesRows(seriesRows)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -127,6 +130,7 @@ export default function EditBookModal({ libraryId, book, onClose, onSaved, initi
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (saving || invalidSeries) return
     if (!form.title.trim()) { setError('Title is required'); return }
     setError(null)
     setSaving(true)
@@ -155,7 +159,11 @@ export default function EditBookModal({ libraryId, book, onClose, onSaved, initi
       }
 
       // Series, same diff.
-      await saveSeriesRows(callApi, libraryId, bookId, seriesRows, initialSeries.current)
+      const seriesSaved = await saveSeriesRows(callApi, libraryId, bookId, seriesRows, initialSeries.current)
+      if (!seriesSaved) {
+        setError(translate('book_series.edit_partial'))
+        return
+      }
 
       onSaved(updated!)
     } catch (err) {
@@ -386,14 +394,14 @@ export default function EditBookModal({ libraryId, book, onClose, onSaved, initi
               </div>
             )}
 
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
             <div className="flex justify-end gap-3 pt-2">
               <button type="button" onClick={onClose}
                 className="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-content-secondary hover:bg-surface-muted transition-colors">
                 Cancel
               </button>
-              <button type="submit" disabled={saving}
+              <button type="submit" disabled={saving || invalidSeries}
                 className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50 transition-colors">
                 {saving ? 'Saving…' : 'Save changes'}
               </button>

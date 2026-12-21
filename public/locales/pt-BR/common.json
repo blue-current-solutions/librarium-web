@@ -633,6 +633,15 @@
     "searching": "Buscando…"
   },
   "book_series": {
+    "position_invalid": "Use números de volume de 0 a 99.999,9, com no máximo uma casa decimal.",
+    "add_partial": "“{{title}}” foi salvo, mas não foi possível salvar todos os vínculos com séries. Abra o livro salvo para conferir as séries; não o adicione novamente.",
+    "create_partial": "A série foi criada, mas o livro não foi adicionado. Salve novamente para tentar adicionar o livro sem criar outra série.",
+    "arcs_additive": "Adicione os arcos selecionados sem substituir os existentes.",
+    "arcs_legacy_warning": "Este servidor pode ser antigo. Servidores antigos substituem os arcos existentes ao aceitar uma sugestão. Continuar?",
+    "arcs_assign_unsorted": "Classifique nos novos arcos os livros elegíveis não classificados, inclusive os que já foram movidos para Não classificados.",
+    "arcs_create_selected": "Criar arcos selecionados",
+    "view_saved_book": "Abrir o livro salvo",
+    "edit_partial": "Os dados do livro foram salvos, mas nem todas as alterações nas séries puderam ser salvas.",
     "add": "+ Adicionar a uma série",
     "end": "Até",
     "end_before_start": "O último volume vem antes do primeiro.",

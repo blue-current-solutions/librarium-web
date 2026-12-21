@@ -531,6 +531,8 @@ export interface SeriesEntry {
    * every volume inside it being a record of its own.
    */
   position_end?: number | null
+  stored_position_end?: number | null
+  contained_positions?: number[]
   book_id: string
   arc_id: string | null
   title: string
@@ -596,6 +598,7 @@ export interface BookSeriesRef {
    * an ordinary book; absent from a server older than the field.
    */
   position_end?: number | null
+  stored_position_end?: number | null
 }
 
 export interface MergedFieldOption {

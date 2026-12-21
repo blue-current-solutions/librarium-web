@@ -33,13 +33,23 @@ export function formatSpan(position: number, end?: number | null): string {
  * the same rule the server counts book_count by, so the header and the list of
  * missing volumes cannot disagree.
  */
-export function coveredPositions(entries: ReadonlyArray<{ position: number; position_end?: number | null }>): Set<number> {
+export function coveredPositions(entries: ReadonlyArray<{
+  position: number
+  stored_position_end?: number | null
+  contained_positions?: readonly number[]
+  held?: boolean
+}>): Set<number> {
   const out = new Set<number>()
   for (const e of entries) {
     out.add(e.position)
-    if (!hasSpan(e.position, e.position_end)) continue
-    for (let p = Math.ceil(e.position); p <= e.position_end; p++) out.add(p)
-    out.add(e.position_end)
+    if (e.held === false) continue
+    for (const position of e.contained_positions ?? []) out.add(position)
+    // A display end derived from the container's last volume does not imply
+    // every volume up to that end is in the container.
+    const end = e.stored_position_end
+    if (!hasSpan(e.position, end)) continue
+    for (let p = Math.ceil(e.position); p <= end; p++) out.add(p)
+    out.add(end)
   }
   return out
 }
@@ -59,13 +69,17 @@ export function parseSpanEnd(raw: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/**
- * Whether an end box is unusable against its start. Equal is fine: the server
- * stores a span of one as no span. Before the start is refused there, so it is
- * refused here first rather than failing the save.
- */
-export function spanEndsBeforeStart(position: string, end: string): boolean {
-  const e = parseSpanEnd(end)
-  if (e == null || position.trim() === '') return false
-  return e < Number(position)
+export const MAX_SERIES_POSITION = 99999.9
+
+type SeriesPositionError = 'book_series.position_invalid' | 'book_series.end_before_start'
+
+/** Validate both boxes against the API's numeric(6,1) storage, before any write. */
+export function seriesPositionError(position: string, end: string, defaultPosition = 1): SeriesPositionError | null {
+  const start = position.trim() === '' ? defaultPosition : Number(position)
+  const last = end.trim() === '' ? null : Number(end)
+  const storable = (n: number) => n >= 0 && n <= MAX_SERIES_POSITION && Number.isInteger(n * 10)
+  if (!storable(start) || (last != null && !storable(last))) return 'book_series.position_invalid'
+  // Equal is fine: the server stores a span of one as no span.
+  if (last != null && last < start) return 'book_series.end_before_start'
+  return null
 }
