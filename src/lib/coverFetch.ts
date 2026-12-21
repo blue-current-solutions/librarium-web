@@ -4,6 +4,14 @@
 import type { TFunction } from 'i18next'
 import { ApiError } from '../auth/AuthContext'
 
+/** Observe a cover rejection now so a sweep can report it after later adds. */
+export function settleCoverFetch(request: Promise<unknown>): Promise<PromiseSettledResult<unknown>> {
+  return request.then<PromiseFulfilledResult<unknown>, PromiseRejectedResult>(
+    value => ({ status: 'fulfilled', value }),
+    reason => ({ status: 'rejected', reason }),
+  )
+}
+
 /**
  * Why fetching a cover from a URL failed, in words.
  *

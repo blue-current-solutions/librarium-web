@@ -31,7 +31,7 @@ import {
 import { registerScanTarget } from '../lib/barcodeScanner'
 import { barcodeIdentifier, classifyBarcode, editionForIdentifier, pickCameraScan, savableIdentifier, upcLookupCode, type ScannedIdentifier } from '../lib/barcode'
 import { useToast } from './Toast'
-import { coverFetchError, coverFetchErrorFor } from '../lib/coverFetch'
+import { coverFetchError, coverFetchErrorFor, settleCoverFetch } from '../lib/coverFetch'
 import { Icon } from '../lib/icons'
 import type { Destination } from '../lib/addBooks'
 
@@ -436,7 +436,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
     let last: Book | null = null
     // Covers download alongside the adds; a sweep reports the ones that
     // failed once, by count, rather than a toast per book.
-    const coverFetches: Promise<unknown>[] = []
+    const coverFetches: ReturnType<typeof settleCoverFetch>[] = []
     try {
       for (const entry of addableItems(scanned)) {
         try {
@@ -447,10 +447,10 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
           if (entry.result!.cover_url) {
             // Best-effort, exactly as the single-book path treats it: the
             // book is added either way, and a failure is reported below.
-            coverFetches.push(callApi(`/api/v1/libraries/${targetLibrary}/books/${book!.id}/cover/fetch`, {
+            coverFetches.push(settleCoverFetch(callApi(`/api/v1/libraries/${targetLibrary}/books/${book!.id}/cover/fetch`, {
               method: 'POST',
               body: JSON.stringify({ url: entry.result!.cover_url }),
-            }))
+            })))
           }
           last = book
           setScanned(prev => withItem(prev, entry.code, { status: 'added', bookId: book!.id }))
@@ -459,7 +459,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
         }
       }
       if (last) setLastScanSaved(last)
-      void Promise.allSettled(coverFetches).then(results => {
+      void Promise.all(coverFetches).then(results => {
         const failed = results.filter(r => r.status === 'rejected')
         if (failed.length === 1) toast.show(coverFetchError(failed[0].reason, t), { variant: 'error' })
         else if (failed.length > 1) toast.show(t('covers.fetch_failed_many', { count: failed.length, defaultValue: "Couldn't fetch covers for {{count}} books." }), { variant: 'error' })
