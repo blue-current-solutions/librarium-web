@@ -77,12 +77,19 @@ export default function AddBooksDialog({
   const [manyBusy, setManyBusy] = useState(false)
   const lastSaved = useRef<Book | null>(null)
 
+  // Where the library list stands. Tracked on its own so a failed request or a
+  // user with no library says so, instead of sitting on Loading for good.
+  const [libsState, setLibsState] = useState<'loading' | 'error' | 'ready'>('loading')
+  // Bumped by Retry to run the load again.
+  const [libsAttempt, setLibsAttempt] = useState(0)
+
   // Libraries, when the caller only knew one; then the remembered destination.
   useEffect(() => {
     let live = true
     const libs = librariesProp?.length
       ? Promise.resolve(librariesProp)
-      : callApi<Library[]>('/api/v1/libraries').then(l => l ?? []).catch((): Library[] => [])
+      // Not caught here: a failure must reach the error state, not pass for an empty list.
+      : callApi<Library[]>('/api/v1/libraries').then(l => l ?? [])
     const saved = callApi<{ prefs: Record<string, unknown> }>('/api/v1/auth/me/preferences')
       .then(r => r?.prefs?.[PREFS_KEY] as AddBooksPrefs | undefined)
       .catch(() => undefined)
@@ -90,14 +97,26 @@ export default function AddBooksDialog({
       if (!live) return
       setLibraries(ls)
       setPrefs(p)
+      setLibsState('ready')
       if (!ls.length) return
       const d = destinationFromPrefs(p, ls.map(l => l.id), libraryId)
       setDestination(placeId && d.libraryId === libraryId ? { ...d, locationId: placeId } : d)
-    })
+    }, () => { if (live) setLibsState('error') })
+    return () => { live = false }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libsAttempt])
+
+  useEffect(() => {
+    let live = true
     void fetchLists(callApi).then(all => { if (live) setLists(all.filter(l => l.kind === 'manual')) }).catch(() => {})
     return () => { live = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const retryLibraries = () => {
+    setLibsState('loading')
+    setLibsAttempt(n => n + 1)
+  }
 
   const loadPlaces = useCallback(async (lib: string) => {
     const r = await callApi<{ items: CopyLocation[] }>(`/api/v1/libraries/${lib}/locations`).catch(() => null)
@@ -281,8 +300,26 @@ export default function AddBooksDialog({
         )}
         {/* Kept mounted under the form, so a queue's lookups carry on. */}
         <div className="flex-1 overflow-y-auto px-5 py-5" hidden={!!manual}>
-            {!shown.libraryId ? (
+            {/* A caller that named its library can start before the list arrives. */}
+            {!shown.libraryId && libsState === 'loading' ? (
               <p className="text-[13px] text-content-muted">{t('add_books.loading', { defaultValue: 'Loading…' })}</p>
+            ) : !shown.libraryId && libsState === 'error' ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-danger-line bg-danger-surface px-4 py-3 text-[13px] text-danger-strong">
+                <span className="flex-1">{t('add_books.libraries_failed', { defaultValue: "Couldn't load your libraries." })}</span>
+                <button type="button" className="lb-btn sm" onClick={retryLibraries}>
+                  {t('add_books.retry', { defaultValue: 'Retry' })}
+                </button>
+              </div>
+            ) : !shown.libraryId ? (
+              <div className="flex flex-col items-center gap-3 py-8 text-center">
+                <p className="text-[15px] font-semibold text-content">{t('add_books.no_library', { defaultValue: "You don't have a library yet" })}</p>
+                <p className="max-w-sm text-[13px] text-content-muted">
+                  {t('add_books.no_library_note', { defaultValue: 'Books go into a library. Create one, then come back to add books to it.' })}
+                </p>
+                <button type="button" className="lb-btn" onClick={() => { close(); navigate('/libraries') }}>
+                  {t('add_books.create_library', { defaultValue: 'Create a library' })}
+                </button>
+              </div>
             ) : mode === 'one' ? (
               <OneBook
                 key={oneRound}

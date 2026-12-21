@@ -305,3 +305,40 @@ describe('Closing', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 })
+
+// Opened from the Dashboard: no library given, so the dialog needs the list.
+describe('Opening without a library', () => {
+  it('shows Loading only while the library list is on its way', async () => {
+    let answer!: (ls: unknown) => void
+    routes['GET /api/v1/libraries'] = () => new Promise(resolve => { answer = resolve })
+    open()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    await act(async () => { answer(libraries) })
+    await waitFor(() => expect(screen.getByLabelText('Library')).toHaveValue('lib-b'))
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+  })
+
+  it('says when the list fails, and loads it again on Retry', async () => {
+    routes['GET /api/v1/libraries'] = () => { throw new ApiError(503, 'unavailable') }
+    open()
+    expect(await screen.findByText("Couldn't load your libraries.")).toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+
+    routes['GET /api/v1/libraries'] = () => libraries
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.getByLabelText('Place')).toHaveValue('s3'))
+    expect(screen.queryByText("Couldn't load your libraries.")).not.toBeInTheDocument()
+    expect(calls.filter(c => c.path === '/api/v1/libraries')).toHaveLength(2)
+  })
+
+  it('offers to create a library when there are none', async () => {
+    routes['GET /api/v1/libraries'] = () => []
+    const onClose = vi.fn()
+    open({ onClose })
+    expect(await screen.findByText("You don't have a library yet")).toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(screen.queryByText("Couldn't load your libraries.")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create a library' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+})
