@@ -6,8 +6,10 @@
 // while it's being added rather than after.
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '../auth/AuthContext'
 import type { SeriesRowDraft } from '../lib/seriesRows'
+import { spanEndsBeforeStart } from '../lib/seriesSpan'
 import type { Series } from '../types'
 import SeriesPositionInput from './SeriesPositionInput'
 
@@ -19,6 +21,7 @@ export default function SeriesRowsField({ libraryId, rows, onChange, inputCls, l
   labelCls: string
 }) {
   const { callApi } = useAuth()
+  const { t } = useTranslation()
   const [allSeries, setAllSeries] = useState<Series[]>([])
 
   useEffect(() => {
@@ -64,6 +67,21 @@ export default function SeriesRowsField({ libraryId, rows, onChange, inputCls, l
               placeholder="Vol."
               aria-label="Volume number"
             />
+            {/* The last volume an omnibus prints, so "Vols. 1-3" covers two
+                and three instead of sitting at one beside the single. */}
+            <span className="text-xs text-content-faint" aria-hidden="true">–</span>
+            <SeriesPositionInput
+              className={inputCls}
+              style={{ width: '6rem' }}
+              value={row.positionEnd}
+              onChange={e => set(i, { positionEnd: e.target.value })}
+              placeholder={t('book_series.end', { defaultValue: 'To' })}
+              aria-label={t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
+              aria-invalid={spanEndsBeforeStart(row.position, row.positionEnd)}
+              title={spanEndsBeforeStart(row.position, row.positionEnd)
+                ? t('book_series.end_before_start', { defaultValue: 'The last volume comes before the first.' })
+                : undefined}
+            />
             <button type="button"
               onClick={() => onChange(rows.filter((_, n) => n !== i))}
               aria-label="Take out of this series"
@@ -73,7 +91,7 @@ export default function SeriesRowsField({ libraryId, rows, onChange, inputCls, l
           </div>
         ))}
         <button type="button"
-          onClick={() => onChange([...rows, { seriesId: '', position: '' }])}
+          onClick={() => onChange([...rows, { seriesId: '', position: '', positionEnd: '' }])}
           className="rounded-lg border border-dashed border-line-strong px-3 py-1.5 text-xs text-content-tertiary hover:bg-surface-inset">
           + Add to a series
         </button>

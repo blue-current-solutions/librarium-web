@@ -2,9 +2,22 @@
 // Copyright (C) 2026 FireBall1725
 
 import type { CallApi } from './lists'
+import { parseSpanEnd } from './seriesSpan'
+import type { BookSeriesRef } from '../types'
 
-/** One series row in a book form, as typed: the position is still a string. */
-export interface SeriesRowDraft { seriesId: string; position: string }
+/**
+ * One series row in a book form, as typed: the positions are still strings.
+ * positionEnd is the last volume an omnibus covers, blank for one volume.
+ */
+export interface SeriesRowDraft { seriesId: string; position: string; positionEnd: string }
+
+/** A book's memberships as form rows, for an edit form to start from. */
+export const seriesRowsFrom = (refs: ReadonlyArray<BookSeriesRef>): SeriesRowDraft[] =>
+  refs.map(r => ({
+    seriesId: r.series_id,
+    position: String(r.position),
+    positionEnd: r.position_end != null ? String(r.position_end) : '',
+  }))
 
 // Writes the rows as a diff against what the book was in before; a new book
 // passes an empty map. A row whose position did not move is still posted
@@ -27,9 +40,12 @@ export async function saveSeriesRows(
     if (!row.seriesId) continue
     await callApi(`/api/v1/libraries/${libraryId}/series/${row.seriesId}/books`, {
       method: 'POST',
+      // position_end always goes, null when blank: the row is the whole state
+      // of the membership, so emptying the box has to clear a saved span.
       body: JSON.stringify({
         book_id: bookId,
         position: row.position.trim() !== '' ? Number(row.position) : 1,
+        position_end: parseSpanEnd(row.positionEnd),
       }),
     }).catch(() => {})
   }

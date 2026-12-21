@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../auth/AuthContext'
 import type { BookSeriesRef, Series } from '../types'
 import SeriesPositionInput from './SeriesPositionInput'
+import { formatPosition, formatSpan, hasSpan, parseSpanEnd, spanEndsBeforeStart } from '../lib/seriesSpan'
 
 /**
  * The series a book belongs to, and the controls to change that.
@@ -34,6 +35,9 @@ export default function BookSeries({
   const [naming, setNaming] = useState(false)
   const [draft, setDraft] = useState('')
   const [position, setPosition] = useState('')
+  // The last volume an omnibus covers; blank for a single volume.
+  const [positionEnd, setPositionEnd] = useState('')
+  const endBeforeStart = spanEndsBeforeStart(position, positionEnd)
   const [picked, setPicked] = useState('')
   const [error, setError] = useState<string | null>(null)
   const nameInput = useRef<HTMLInputElement>(null)
@@ -70,7 +74,9 @@ export default function BookSeries({
     }
   }
 
-  const reset = () => { setAdding(false); setNaming(false); setDraft(''); setPosition(''); setPicked('') }
+  const reset = () => {
+    setAdding(false); setNaming(false); setDraft(''); setPosition(''); setPositionEnd(''); setPicked('')
+  }
 
   /** Position is optional. Left blank it goes to the end of what is there. */
   const nextPosition = () =>
@@ -83,7 +89,7 @@ export default function BookSeries({
       if (!picked) return
       await callApi(`/api/v1/libraries/${libraryId}/series/${picked}/books`, {
         method: 'POST',
-        body: JSON.stringify({ book_id: bookId, position: nextPosition() }),
+        body: JSON.stringify({ book_id: bookId, position: nextPosition(), position_end: parseSpanEnd(positionEnd) }),
       })
       reset()
     })
@@ -105,7 +111,11 @@ export default function BookSeries({
       if (!made?.id) throw new Error('no series came back')
       await callApi(`/api/v1/libraries/${libraryId}/series/${made.id}/books`, {
         method: 'POST',
-        body: JSON.stringify({ book_id: bookId, position: position.trim() !== '' ? Number(position) : 1 }),
+        body: JSON.stringify({
+          book_id: bookId,
+          position: position.trim() !== '' ? Number(position) : 1,
+          position_end: parseSpanEnd(positionEnd),
+        }),
       })
       reset()
     })
@@ -136,10 +146,17 @@ export default function BookSeries({
                 {ref.series_name}
               </span>
               <span className="block text-xs text-content-muted">
-                {t('book_series.volume', {
-                  position: formatPosition(ref.position),
-                  defaultValue: `Vol. ${formatPosition(ref.position)}`,
-                })}
+                {/* An omnibus says which volumes it prints, not just the
+                    first, or it reads as a second copy of volume one. */}
+                {hasSpan(ref.position, ref.position_end)
+                  ? t('book_series.volumes', {
+                    range: formatSpan(ref.position, ref.position_end),
+                    defaultValue: `Vols. ${formatSpan(ref.position, ref.position_end)}`,
+                  })
+                  : t('book_series.volume', {
+                    position: formatPosition(ref.position),
+                    defaultValue: `Vol. ${formatPosition(ref.position)}`,
+                  })}
               </span>
             </span>
           </Link>
@@ -171,7 +188,8 @@ export default function BookSeries({
             style={{ minWidth: '12rem' }}
           />
           <PositionInput value={position} onChange={setPosition} disabled={busy} t={t} />
-          <button type="button" className="lb-btn sm" disabled={busy || !draft.trim()}
+          <SpanEndInput value={positionEnd} onChange={setPositionEnd} disabled={busy} invalid={endBeforeStart} t={t} />
+          <button type="button" className="lb-btn sm" disabled={busy || !draft.trim() || endBeforeStart}
             onClick={() => void createAndAdd()}>
             {t('common.save', { defaultValue: 'Save' })}
           </button>
@@ -197,7 +215,8 @@ export default function BookSeries({
             <option value="__new__">{t('book_series.new', { defaultValue: 'New series…' })}</option>
           </select>
           <PositionInput value={position} onChange={setPosition} disabled={busy} t={t} />
-          <button type="button" className="lb-btn sm" disabled={busy || !picked}
+          <SpanEndInput value={positionEnd} onChange={setPositionEnd} disabled={busy} invalid={endBeforeStart} t={t} />
+          <button type="button" className="lb-btn sm" disabled={busy || !picked || endBeforeStart}
             onClick={() => void addToExisting()}>
             {t('common.save', { defaultValue: 'Save' })}
           </button>
@@ -242,5 +261,30 @@ function PositionInput({ value, onChange, disabled, t }: {
   )
 }
 
-/** 3 rather than 3.0, and 4.5 kept. The same rule the book page already uses. */
-const formatPosition = (pos: number) => (pos % 1 === 0 ? pos.toFixed(0) : pos.toFixed(1))
+/**
+ * The last volume an omnibus covers. Optional: left blank the book sits at one
+ * position, which is every ordinary volume.
+ */
+function SpanEndInput({ value, onChange, disabled, invalid, t }: {
+  value: string
+  onChange: (v: string) => void
+  disabled: boolean
+  invalid: boolean
+  t: (k: string, o?: Record<string, unknown>) => string
+}) {
+  return (
+    <SeriesPositionInput
+      value={value}
+      disabled={disabled}
+      onChange={e => onChange(e.target.value)}
+      placeholder={t('book_series.end', { defaultValue: 'To' })}
+      aria-label={t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
+      aria-invalid={invalid}
+      title={invalid
+        ? t('book_series.end_before_start', { defaultValue: 'The last volume comes before the first.' })
+        : t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
+      className="lb-field"
+      style={{ width: '6rem' }}
+    />
+  )
+}

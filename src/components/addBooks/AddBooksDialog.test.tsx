@@ -195,7 +195,9 @@ describe('Edit details first', () => {
     await save()
     await screen.findByText('Added Hybrids')
     expect(calls.find(c => c.method === 'POST' && c.path === '/api/v1/libraries/lib-b/series/hgttg/books')?.body)
-      .toEqual({ book_id: 'book-1', position: 0.1 })
+      // A blank end box goes as null: the row is the whole membership, and an
+      // omnibus span saved before has to be clearable from it.
+      .toEqual({ book_id: 'book-1', position: 0.1, position_end: null })
   })
 })
 

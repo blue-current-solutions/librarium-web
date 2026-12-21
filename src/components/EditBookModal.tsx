@@ -9,7 +9,7 @@ import ContributorRow from './ContributorRow'
 import { joinWithAbove } from '../lib/contributors'
 import MediaTypeSelect from './MediaTypeSelect'
 import SeriesRowsField from './SeriesRowsField'
-import { saveSeriesRows, type SeriesRowDraft } from '../lib/seriesRows'
+import { saveSeriesRows, seriesRowsFrom, type SeriesRowDraft } from '../lib/seriesRows'
 import { AddEditionModal } from './AddEditionModal'
 
 interface BookFormContributor {
@@ -77,7 +77,7 @@ export default function EditBookModal({ libraryId, book, onClose, onSaved, initi
   // leaving the book you were already looking at. That is what librarium-web#85
   // means by the two living in different parts of the app.
   const [seriesRows, setSeriesRows] = useState<SeriesRowDraft[]>(
-    (book.series ?? []).map(r => ({ seriesId: r.series_id, position: String(r.position) })),
+    seriesRowsFrom(book.series ?? []),
   )
   const initialSeries = useRef(new Map((book.series ?? []).map(r => [r.series_id, r.position])))
 

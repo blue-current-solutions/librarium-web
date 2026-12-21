@@ -634,6 +634,10 @@
   },
   "book_series": {
     "add": "+ Add to a series",
+    "end": "To",
+    "end_before_start": "The last volume comes before the first.",
+    "end_label": "Last volume it covers",
+    "end_placeholder": "For an omnibus, e.g. 3",
     "failed": "That did not save",
     "name_placeholder": "Name the series…",
     "new": "New series…",
@@ -641,7 +645,8 @@
     "position": "Vol.",
     "remove": "Take out of this series",
     "remove_named": "Take out of {{name}}",
-    "volume": "Vol. {{position}}"
+    "volume": "Vol. {{position}}",
+    "volumes": "Vols. {{range}}"
   },
   "contributor_role": {
     "author": "Authors",

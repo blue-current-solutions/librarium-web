@@ -634,6 +634,10 @@
   },
   "book_series": {
     "add": "+ Ajouter à une série",
+    "end": "À",
+    "end_before_start": "Le dernier volume précède le premier.",
+    "end_label": "Dernier volume couvert",
+    "end_placeholder": "Pour une intégrale, p. ex. 3",
     "failed": "Échec de l'enregistrement",
     "name_placeholder": "Nommer la série…",
     "new": "Nouvelle série…",
@@ -641,7 +645,8 @@
     "position": "Vol.",
     "remove": "Retirer de cette série",
     "remove_named": "Retirer de {{name}}",
-    "volume": "Vol. {{position}}"
+    "volume": "Vol. {{position}}",
+    "volumes": "Vol. {{range}}"
   },
   "contributor_role": {
     "author": "Auteurs",

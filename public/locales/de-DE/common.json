@@ -634,6 +634,10 @@
   },
   "book_series": {
     "add": "+ Zu einer Reihe hinzufügen",
+    "end": "Bis",
+    "end_before_start": "Der letzte Band liegt vor dem ersten.",
+    "end_label": "Letzter enthaltener Band",
+    "end_placeholder": "Für einen Sammelband, z. B. 3",
     "failed": "Das wurde nicht gespeichert",
     "name_placeholder": "Reihe benennen…",
     "new": "Neue Reihe…",
@@ -641,7 +645,8 @@
     "position": "Bd.",
     "remove": "Aus dieser Reihe nehmen",
     "remove_named": "Aus {{name}} nehmen",
-    "volume": "Bd. {{position}}"
+    "volume": "Bd. {{position}}",
+    "volumes": "Bd. {{range}}"
   },
   "contributor_role": {
     "author": "Autoren",

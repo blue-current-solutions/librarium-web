@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { usePermissions } from '../../lib/permissions'
 import { Navigate, useParams, Link, useOutletContext, useLocation, useNavigate } from 'react-router-dom'
@@ -12,6 +13,7 @@ import { useToast } from '../../components/Toast'
 import AddBooksDialog from '../../components/addBooks/AddBooksDialog'
 import EditBookModal from '../../components/EditBookModal'
 import SeriesPositionInput from '../../components/SeriesPositionInput'
+import { coveredPositions, formatPosition, formatSpan, lastPosition, parseSpanEnd, spanEndsBeforeStart } from '../../lib/seriesSpan'
 import {
   allConditions,
   conditionLabel,
@@ -1389,7 +1391,6 @@ function SeriesLinkSuggestionModal({ libraryId, book, series, suggestedPosition,
 
 // ─── Series tab ───────────────────────────────────────────────────────────────
 
-const formatPosition = (pos: number) => pos % 1 === 0 ? pos.toFixed(0) : pos.toFixed(1)
 
 const TOTAL_SERIES_FIELDS = 9
 
@@ -1527,6 +1528,7 @@ interface AddToSeriesModalProps {
 
 function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, initialPosition, initialQuery, onClose, onSaved }: AddToSeriesModalProps) {
   const { callApi } = useAuth()
+  const { t } = useTranslation()
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', handler)
@@ -1540,6 +1542,11 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
   const [position, setPosition] = useState(
     editEntry ? String(editEntry.position) : initialPosition != null ? String(initialPosition) : ''
   )
+  // The last volume an omnibus covers. Blank for an ordinary volume.
+  const [positionEnd, setPositionEnd] = useState(
+    editEntry?.position_end != null ? String(editEntry.position_end) : ''
+  )
+  const endBeforeStart = spanEndsBeforeStart(position, positionEnd)
   const [isSearching, setIsSearching] = useState(false)
   const isFirstRun = useRef(true)
 
@@ -1561,11 +1568,17 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selected) return
+    if (!selected || endBeforeStart) return
     await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books`, {
       method: 'POST',
- body: JSON.stringify({ book_id: selected.id, position: Number(position) || 1 }),
- }).catch(() => {})
+      // position_end always goes, null when blank, so emptying the box on an
+      // edit clears a span that was saved before.
+      body: JSON.stringify({
+        book_id: selected.id,
+        position: Number(position) || 1,
+        position_end: parseSpanEnd(positionEnd),
+      }),
+    }).catch(() => {})
  onSaved()
  }
 
@@ -1626,10 +1639,25 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
  placeholder="e.g. 1, 2, 1.5"
  className="w-full rounded-lg border border-line-strong dark:bg-gray-800 dark:text-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
  </div>
+            <div>
+              <label htmlFor="series-entry-end" className="block text-sm font-medium text-content-secondary mb-1">
+                {t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
+              </label>
+              <SeriesPositionInput id="series-entry-end" value={positionEnd}
+                onChange={e => setPositionEnd(e.target.value)}
+                placeholder={t('book_series.end_placeholder', { defaultValue: 'For an omnibus, e.g. 3' })}
+                aria-invalid={endBeforeStart}
+                className="w-full rounded-lg border border-line-strong bg-surface text-content px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
+              {endBeforeStart && (
+                <p className="mt-1 text-xs text-danger">
+                  {t('book_series.end_before_start', { defaultValue: 'The last volume comes before the first.' })}
+                </p>
+              )}
+            </div>
  <div className="flex gap-3 pt-1">
  <button type="button" onClick={onClose}
  className="flex-1 rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-content-secondary hover:bg-surface-muted transition-colors">Cancel</button>
- <button type="submit" disabled={!selected || !position}
+ <button type="submit" disabled={!selected || !position || endBeforeStart}
  className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors">
  {editEntry ? 'Save' : 'Add'}
             </button>
@@ -2212,9 +2240,7 @@ function SeriesVolumeCover({
           </div>
         )}
         <span className="absolute bottom-0 right-0 bg-black/75 text-white text-[10px] font-bold leading-none px-1.5 py-0.5 rounded-tl">
-          {positionEnd != null && positionEnd > position
-            ? `${formatPosition(position)}-${formatPosition(positionEnd)}`
-            : formatPosition(position)}
+          {formatSpan(position, positionEnd)}
         </span>
       </div>
     </div>
@@ -2747,6 +2773,11 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
     finally { setIsLoading(false) }
   }, [callApi, libraryId, seriesId])
 
+  // The header's "N / M volumes" is the series' own count, so a change to an
+  // entry has to re-read the series too: setting or clearing an omnibus span
+  // moves it, and before that the header kept the old number until a reload.
+  const refreshEntries = () => { void load(); void reloadSeries() }
+
   const suggestSeriesMetadata = async () => {
     if (isSuggestingMetadata) return
     setIsSuggestingMetadata(true)
@@ -2833,7 +2864,7 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
   const removeEntry = async (bookId: string) => {
     if (!confirm('Remove this book from the series?')) return
     await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books/${bookId}`, { method: 'DELETE' }).catch(() => {})
-    load()
+    refreshEntries()
   }
 
   // Show a loading state until the series is fetched. The rest of the body
@@ -2844,9 +2875,13 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
 
   // Build merged list: real entries + ghost rows for missing integer positions.
   // Upper bound is whichever is larger: highest entry/volume position we have, or total_count.
-  const existingPositions = new Set(entries.map(e => e.position))
+  //
+  // An omnibus covers its span, not just its first volume: "Vols. 1-3" at
+  // position one means two and three are on the shelf, not missing. The same
+  // rule the server counts the header's volumes by, so the two agree.
+  const existingPositions = coveredPositions(entries)
   const volumeByPosition = new Map(volumes.map(v => [v.position, v]))
-  const maxEntryPos = entries.length > 0 ? Math.max(...entries.map(e => e.position)) : 0
+  const maxEntryPos = entries.length > 0 ? Math.max(...entries.map(lastPosition)) : 0
   const maxVolumePos = volumes.length > 0 ? Math.max(...volumes.map(v => v.position)) : 0
   const upperBound = Math.max(Math.floor(maxEntryPos), Math.floor(maxVolumePos), series.total_count ?? 0)
 
@@ -3199,7 +3234,7 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
           initialPosition={addHint?.position}
           initialQuery={addHint?.query}
           onClose={() => { setShowAdd(false); setAddHint(null) }}
-          onSaved={() => { setShowAdd(false); setAddHint(null); load() }}
+          onSaved={() => { setShowAdd(false); setAddHint(null); refreshEntries() }}
         />
       )}
       {editEntry && (
@@ -3209,7 +3244,7 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
           existingBookIds={entries.map(e => e.book_id)}
           editEntry={editEntry}
           onClose={() => setEditEntry(null)}
-          onSaved={() => { setEditEntry(null); load() }}
+          onSaved={() => { setEditEntry(null); refreshEntries() }}
         />
       )}
       {showMetaSearch && (

@@ -592,6 +592,10 @@
   },
   "book_series": {
     "add": "+ シリーズに追加",
+    "end": "まで",
+    "end_before_start": "最後の巻が最初の巻より前になっています。",
+    "end_label": "収録している最後の巻",
+    "end_placeholder": "合本の場合（例：3）",
     "failed": "保存できませんでした",
     "name_placeholder": "シリーズ名を入力…",
     "new": "新しいシリーズ…",
@@ -599,7 +603,8 @@
     "position": "第",
     "remove": "このシリーズから外す",
     "remove_named": "{{name}} から外す",
-    "volume": "第{{position}}巻"
+    "volume": "第{{position}}巻",
+    "volumes": "第{{range}}巻"
   },
   "contributor_role": {
     "author": "著者",

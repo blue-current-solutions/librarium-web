@@ -634,6 +634,10 @@
   },
   "book_series": {
     "add": "+ Añadir a una serie",
+    "end": "Hasta",
+    "end_before_start": "El último tomo va antes del primero.",
+    "end_label": "Último tomo que incluye",
+    "end_placeholder": "Para un ómnibus, p. ej. 3",
     "failed": "Eso no se guardó",
     "name_placeholder": "Ponle nombre a la serie…",
     "new": "Nueva serie…",
@@ -641,7 +645,8 @@
     "position": "Tomo",
     "remove": "Sacar de esta serie",
     "remove_named": "Sacar de {{name}}",
-    "volume": "Tomo {{position}}"
+    "volume": "Tomo {{position}}",
+    "volumes": "Tomos {{range}}"
   },
   "contributor_role": {
     "author": "Autores",
