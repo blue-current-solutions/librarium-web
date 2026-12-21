@@ -6,10 +6,10 @@ import { saveSeriesRows, seriesRowsFrom } from './seriesRows'
 import type { CallApi } from './lists'
 
 describe('seriesRowsFrom', () => {
-  it('carries an omnibus span into the form, and none for a single volume', () => {
+  it('loads only editable stored ends, never ends inferred from the contents', () => {
     expect(seriesRowsFrom([
-      { series_id: 's1', series_name: 'A', position: 1, position_end: 3 },
-      { series_id: 's2', series_name: 'B', position: 4, position_end: null },
+      { series_id: 's1', series_name: 'A', position: 1, position_end: 5, stored_position_end: 3 },
+      { series_id: 's2', series_name: 'B', position: 4, position_end: 7, stored_position_end: null },
       { series_id: 's3', series_name: 'C', position: 2 },
     ])).toEqual([
       { seriesId: 's1', position: '1', positionEnd: '3' },
