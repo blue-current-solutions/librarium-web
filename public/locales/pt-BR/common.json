@@ -1047,5 +1047,12 @@
     "wrong_type": "Esse arquivo não é uma imagem PNG, JPEG, GIF ou WebP.",
     "no_permission": "Você não tem permissão para alterar isso.",
     "failed": "O envio não foi concluído. Tente de novo."
+  },
+  "provider_search": {
+    "no_results": "Nenhum resultado encontrado.",
+    "unreachable_one": "Não foi possível conectar a {{names}}.",
+    "unreachable_other": "Não foi possível conectar a {{names}}.",
+    "missed_one": "{{names}} não respondeu a tempo.",
+    "missed_other": "{{names}} não responderam a tempo."
   }
 }

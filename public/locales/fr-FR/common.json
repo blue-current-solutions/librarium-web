@@ -1047,5 +1047,12 @@
     "wrong_type": "Ce fichier n'est pas une image PNG, JPEG, GIF ou WebP.",
     "no_permission": "Vous n'avez pas l'autorisation de modifier ceci.",
     "failed": "L'envoi n'a pas abouti. Réessayez."
+  },
+  "provider_search": {
+    "no_results": "Aucun résultat.",
+    "unreachable_one": "{{names}} est injoignable.",
+    "unreachable_other": "{{names}} sont injoignables.",
+    "missed_one": "{{names}} n'a pas répondu à temps.",
+    "missed_other": "{{names}} n'ont pas répondu à temps."
   }
 }

@@ -13,8 +13,11 @@
 // only one library to pick.
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth, ApiError } from '../auth/AuthContext'
-import type { Genre, Library, Series, SeriesLookupResult, Tag } from '../types'
+import type { Genre, Library, LookupProviderStatus, Series, SeriesLookupResult, Tag } from '../types'
+import ProviderSearchNotice from './ProviderSearchNotice'
+import { searchProviders } from '../lib/providerSearch'
 import { LANGUAGE_OPTIONS } from './AddEditionModal'
 import { TAG_COLORS } from '../lib/tagColours'
 
@@ -35,6 +38,7 @@ export default function SeriesFormModal({
   libraryId, series, libraries, onClose, onSaved,
 }: SeriesFormModalProps) {
   const { callApi } = useAuth()
+  const { t } = useTranslation()
 
   // Editing acts on the row's own library; creating acts on the picked one.
   // Sending an edit through a different library would 404 rather than move it.
@@ -53,6 +57,7 @@ export default function SeriesFormModal({
   const [searchResults, setSearchResults] = useState<SeriesLookupResult[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchStatus, setSearchStatus] = useState<LookupProviderStatus[]>([])
 
   const [form, setForm] = useState({
     name: series?.name ?? '',
@@ -108,12 +113,14 @@ export default function SeriesFormModal({
     setSearchLoading(true)
     setSearchError(null)
     setSearchResults([])
+    setSearchStatus([])
     try {
-      const results = await callApi<SeriesLookupResult[]>(
-        `/api/v1/lookup/series?q=${encodeURIComponent(searchQuery.trim())}`
-      )
-      setSearchResults(results ?? [])
-      if (!results || results.length === 0) setSearchError('No results found.')
+      const found = await searchProviders<SeriesLookupResult>(callApi, 'series', searchQuery.trim())
+      setSearchResults(found.results)
+      setSearchStatus(found.providers)
+      // When no provider could be reached the notice says so; "no results"
+      // would claim the series doesn't exist.
+      if (found.results.length === 0 && !found.unavailable) setSearchError(t('provider_search.no_results', { defaultValue: 'No results found.' }))
     } catch (err) {
       setSearchError(err instanceof ApiError ? err.message : 'Search failed')
     } finally {
@@ -235,7 +242,8 @@ export default function SeriesFormModal({
                 </button>
               </div>
 
-              {searchError && <p className="text-sm text-red-600 dark:text-red-400">{searchError}</p>}
+              {searchError && <p className="text-sm text-danger">{searchError}</p>}
+              {!searchLoading && <ProviderSearchNotice providers={searchStatus} />}
               {searchLoading && <p className="text-sm text-gray-500 dark:text-gray-400">Searching providers…</p>}
 
               {searchResults.length > 0 && (

@@ -17,7 +17,11 @@ let routes: Record<string, (body: unknown) => unknown> = {}
 
 class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) { super(message); this.status = status }
+  code?: string
+  data?: unknown
+  constructor(status: number, message: string, code?: string, data?: unknown) {
+    super(message); this.status = status; this.code = code; this.data = data
+  }
 }
 
 vi.mock('../../auth/AuthContext', () => ({
@@ -242,6 +246,71 @@ describe('Many books', () => {
     await act(async () => { scanInto(box, '9780765349064') })
     expect(await screen.findByText('Scanned already · second copy')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('tab', { name: /Ready/ })).toHaveTextContent('2'))
+  })
+
+  // Reported against 26.11.0: with the providers unreachable, a title search
+  // said "Nothing found for that title."
+  describe('title search', () => {
+    const search = async (title: string) => {
+      open()
+      await waitFor(() => expect(screen.getByLabelText('Library')).toHaveValue('lib-b'))
+      scanInto(screen.getByLabelText('Scan, or type an ISBN, UPC or title'), title)
+    }
+
+    it('names the providers it could not reach instead of saying nothing was found', async () => {
+      routes['GET /api/v1/lookup/books'] = () => {
+        throw new ApiError(502, "Couldn't reach Open Library or Google Books, so the search didn't run.", 'providers_unavailable', {
+          results: [],
+          providers: [
+            { name: 'openlibrary', display_name: 'Open Library', status: 'error', millis: 12 },
+            { name: 'googlebooks', display_name: 'Google Books', status: 'missed', millis: 0 },
+          ],
+        })
+      }
+      await search('Dune')
+      expect(await screen.findByText("Open Library couldn't be reached.")).toBeInTheDocument()
+      expect(screen.getByText("Google Books didn't answer in time.")).toBeInTheDocument()
+      expect(screen.queryByText('Nothing found for that title.')).not.toBeInTheDocument()
+      expect(calls.find(c => c.path.startsWith('/api/v1/lookup/books'))?.path).toContain('include_providers=true')
+    })
+
+    it('says nothing was found, and which provider failed, when the others had nothing', async () => {
+      routes['GET /api/v1/lookup/books'] = () => ({
+        results: [],
+        providers: [
+          { name: 'openlibrary', display_name: 'Open Library', status: 'no_record', millis: 300 },
+          { name: 'hardcover', display_name: 'Hardcover', status: 'error', millis: 40 },
+        ],
+      })
+      await search('Dune')
+      expect(await screen.findByText('Nothing found for that title.')).toBeInTheDocument()
+      expect(screen.getByText("Hardcover couldn't be reached.")).toBeInTheDocument()
+    })
+
+    it('says only that nothing was found when every provider answered', async () => {
+      routes['GET /api/v1/lookup/books'] = () => ({
+        results: [],
+        providers: [{ name: 'openlibrary', display_name: 'Open Library', status: 'no_record', millis: 300 }],
+      })
+      await search('Dune')
+      expect(await screen.findByText('Nothing found for that title.')).toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
+
+    it('shows an error, not "nothing found", when the request itself fails', async () => {
+      routes['GET /api/v1/lookup/books'] = () => { throw new ApiError(502, 'HTTP 502') }
+      await search('Dune')
+      expect(await screen.findByText('HTTP 502')).toBeInTheDocument()
+      expect(screen.queryByText('Nothing found for that title.')).not.toBeInTheDocument()
+    })
+
+    it('still reads the bare list from a server older than the report', async () => {
+      routes['GET /api/v1/lookup/books'] = () => [
+        { provider: 'openlibrary', provider_display: 'Open Library', title: 'Dune', authors: ['Frank Herbert'], isbn_13: '', isbn_10: '' },
+      ]
+      await search('Dune')
+      expect(await screen.findByText('Frank Herbert')).toBeInTheDocument()
+    })
   })
 
   it('opens on One book', async () => {

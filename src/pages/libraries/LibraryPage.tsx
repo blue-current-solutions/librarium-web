@@ -4,10 +4,13 @@ import { usePermissions } from '../../lib/permissions'
 import { Navigate, useParams, Link, useOutletContext, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth, ApiError } from '../../auth/AuthContext'
 import type { Crumb, LibraryOutletContext } from '../../components/LibraryOutlet'
-import type { Book, PagedBooks, MediaType, Tag, Series, SeriesArc, SeriesEntry, SeriesVolume, SeriesMatchCandidate, SeriesLookupResult, Genre, AIMetadataProposal, SeriesMetadataPayload, SeriesArcsPayload } from '../../types'
+import type { Book, PagedBooks, MediaType, Tag, Series, SeriesArc, SeriesEntry, SeriesVolume, SeriesMatchCandidate, SeriesLookupResult, LookupProviderStatus, Genre, AIMetadataProposal, SeriesMetadataPayload, SeriesArcsPayload } from '../../types'
 import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage'
 import BookCover, { BookCoverThumb } from '../../components/BookCover'
 import SeriesFormModal from '../../components/SeriesFormModal'
+import ProviderSearchNotice from '../../components/ProviderSearchNotice'
+import { searchProviders } from '../../lib/providerSearch'
+import { useTranslation } from 'react-i18next'
 import { useToast } from '../../components/Toast'
 import AddBooksDialog from '../../components/addBooks/AddBooksDialog'
 import EditBookModal from '../../components/EditBookModal'
@@ -1814,6 +1817,7 @@ interface SeriesMetadataSearchModalProps {
 
 function SeriesMetadataSearchModal({ series, libraryId, onClose, onSaved }: SeriesMetadataSearchModalProps) {
   const { callApi } = useAuth()
+  const { t } = useTranslation()
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', handler)
@@ -1822,17 +1826,19 @@ function SeriesMetadataSearchModal({ series, libraryId, onClose, onSaved }: Seri
   const [results, setResults] = useState<SeriesLookupResult[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [providerStatus, setProviderStatus] = useState<LookupProviderStatus[]>([])
   const [picked, setPicked] = useState<SeriesLookupResult | null>(null)
 
   useEffect(() => {
     const search = async () => {
       try {
-        const list = await callApi<SeriesLookupResult[]>(
-          `/api/v1/lookup/series?q=${encodeURIComponent(series.name)}`
-        )
-        const sorted = (list ?? []).sort((a, b) => countSeriesLookupFields(b) - countSeriesLookupFields(a))
+        const found = await searchProviders<SeriesLookupResult>(callApi, 'series', series.name)
+        const sorted = [...found.results].sort((a, b) => countSeriesLookupFields(b) - countSeriesLookupFields(a))
         setResults(sorted)
-        if (!list || list.length === 0) setError('No results found.')
+        setProviderStatus(found.providers)
+        // When no provider could be reached the notice says so; "no
+        // results" would claim the series doesn't exist.
+        if (sorted.length === 0 && !found.unavailable) setError(t('provider_search.no_results', { defaultValue: 'No results found.' }))
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Search failed')
       } finally {
@@ -1884,7 +1890,8 @@ function SeriesMetadataSearchModal({ series, libraryId, onClose, onSaved }: Seri
 
  <div className="px-6 py-5 space-y-3">
  {isLoading && <p className="text-sm text-content-muted text-center py-8">Searching providers…</p>}
- {!isLoading && error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+ {!isLoading && error && <p className="text-sm text-danger">{error}</p>}
+ {!isLoading && <ProviderSearchNotice providers={providerStatus} />}
 
  {!isLoading && results.length > 0 && results.map((r, i) => {
  const fieldCount = countSeriesLookupFields(r)

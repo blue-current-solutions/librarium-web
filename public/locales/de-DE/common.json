@@ -1047,5 +1047,12 @@
     "wrong_type": "Diese Datei ist kein PNG-, JPEG-, GIF- oder WebP-Bild.",
     "no_permission": "Du darfst das nicht ändern.",
     "failed": "Das Hochladen hat nicht geklappt. Versuch es noch einmal."
+  },
+  "provider_search": {
+    "no_results": "Keine Ergebnisse gefunden.",
+    "unreachable_one": "{{names}} war nicht erreichbar.",
+    "unreachable_other": "{{names}} waren nicht erreichbar.",
+    "missed_one": "{{names}} hat nicht rechtzeitig geantwortet.",
+    "missed_other": "{{names}} haben nicht rechtzeitig geantwortet."
   }
 }
