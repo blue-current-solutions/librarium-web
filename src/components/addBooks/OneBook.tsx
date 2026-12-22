@@ -9,14 +9,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth, ApiError } from '../../auth/AuthContext'
-import type { Book, ISBNLookupResult, MediaType } from '../../types'
+import type { Book, ISBNLookupResult, LookupProviderStatus, MediaType } from '../../types'
 import { classifyBarcode, upcLookupCode, type ScannedIdentifier } from '../../lib/barcode'
 import { registerScanTarget, useScannerEnabled } from '../../lib/barcodeScanner'
 import { mergedToResult, type Picks } from '../../lib/mergedLookup'
 import { addLookedUpBook, learnFromPair, lookUpCode, type Lookup } from '../../lib/addBooksFlow'
 import type { Destination } from '../../lib/addBooks'
 import { Icon } from '../../lib/icons'
+import { searchProviders } from '../../lib/providerSearch'
+import ProviderSearchNotice from '../ProviderSearchNotice'
 import { useToast } from '../Toast'
+import { coverFetchError } from '../../lib/coverFetch'
 import CameraView from './CameraView'
 import FoundBook from './FoundBook'
 
@@ -52,6 +55,10 @@ export default function OneBook({
     initialCode ? 'looking' : initialTitle ? 'searching' : null)
   const [error, setError] = useState<{ message: string; code?: string } | null>(null)
   const [results, setResults] = useState<ISBNLookupResult[] | null>(null)
+  // What each provider did for the last title search, and whether none of
+  // them could be reached, so an outage isn't shown as "nothing found".
+  const [searchStatus, setSearchStatus] = useState<LookupProviderStatus[]>([])
+  const [unavailable, setUnavailable] = useState(false)
   const box = useRef<HTMLInputElement>(null)
   // Only the newest lookup may land: a slow answer for the last scan must
   // not replace the card for this one.
@@ -60,7 +67,7 @@ export default function OneBook({
   const unresolvedUpc = useRef<string | null>(null)
   const lastAsked = useRef('')
 
-  const clear = () => { setLookup(null); setPicks({}); setError(null); setResults(null) }
+  const clear = () => { setLookup(null); setPicks({}); setError(null); setResults(null); setSearchStatus([]); setUnavailable(false) }
 
   // Plain functions, not callbacks: they read the destination of this
   // render, and the scan target reaches them through a ref.
@@ -115,9 +122,11 @@ export default function OneBook({
 
   async function fetchSearch(q: string, n: number) {
     try {
-      const found = await callApi<ISBNLookupResult[]>(`/api/v1/lookup/books?q=${encodeURIComponent(q)}`)
+      const found = await searchProviders<ISBNLookupResult>(callApi, 'books', q)
       if (n !== seq.current) return
-      setResults(found ?? [])
+      setResults(found.results)
+      setSearchStatus(found.providers)
+      setUnavailable(found.unavailable)
     } catch (err) {
       if (n !== seq.current) return
       setError({ message: err instanceof ApiError ? err.message : t('add_books.lookup_failed', { defaultValue: 'The lookup failed.' }) })
@@ -164,7 +173,8 @@ export default function OneBook({
     if (!lookup?.merged) return
     setBusy('adding')
     try {
-      const book = await addLookedUpBook(callApi, mergedToResult(lookup.merged, picks), destination, mediaTypes, lookup.identifier)
+      const book = await addLookedUpBook(callApi, mergedToResult(lookup.merged, picks), destination, mediaTypes, lookup.identifier,
+        err => toast.show(coverFetchError(err, t), { variant: 'error' }))
       onAdded(book, !lookup.duplicate)
       clear()
       setText('')
@@ -254,9 +264,12 @@ export default function OneBook({
         </div>
       )}
 
+      {results && <ProviderSearchNotice providers={searchStatus} />}
+
       {results && (
         results.length === 0
-          ? <p className="text-[13px] text-content-muted">{t('add_books.no_results', { defaultValue: 'Nothing found for that title.' })}</p>
+          // With no provider reached the notice above is the whole story.
+          ? !unavailable && <p className="text-[13px] text-content-muted">{t('add_books.no_results', { defaultValue: 'Nothing found for that title.' })}</p>
           : (
             <ul className="space-y-1.5">
               {results.map((r, i) => (

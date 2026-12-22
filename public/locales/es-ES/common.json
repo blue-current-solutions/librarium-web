@@ -874,6 +874,11 @@
     "finish_first": "Añade o cancela este libro antes de escanear el siguiente.",
     "library_locked": "Espera a que terminen las búsquedas en curso.",
     "loading": "Cargando…",
+    "libraries_failed": "No se han podido cargar tus bibliotecas.",
+    "retry": "Volver a intentar",
+    "no_library": "Todavía no tienes ninguna biblioteca",
+    "no_library_note": "Crea primero una biblioteca y vuelve aquí para añadir libros.",
+    "create_library": "Crear una biblioteca",
     "last_scanned": "Último escaneado",
     "queue": "Cola",
     "filter_all": "Todo",
@@ -1056,5 +1061,21 @@
     "wrong_type": "Ese archivo no es una imagen PNG, JPEG, GIF o WebP.",
     "no_permission": "No tienes permiso para cambiar esto.",
     "failed": "La subida no se completó. Inténtalo de nuevo."
+  },
+  "provider_search": {
+    "no_results": "No se han encontrado resultados.",
+    "unreachable_one": "No se pudo conectar con {{names}}.",
+    "unreachable_other": "No se pudo conectar con {{names}}.",
+    "missed_one": "{{names}} no respondió a tiempo.",
+    "missed_other": "{{names}} no respondieron a tiempo."
+  },
+  "covers": {
+    "no_cover": "Sin portada",
+    "fetch_failed": "No se pudo obtener la portada. Puedes añadir una desde la página del libro.",
+    "fetch_failed_reason": "No se pudo obtener la portada: {{reason}}",
+    "fetch_timeout": "El sitio de la portada tardó demasiado en responder, así que el libro aún no tiene portada.",
+    "fetch_failed_for_book": "{{title}}: {{message}}",
+    "fetch_failed_many_one": "No se pudo obtener la portada de {{count}} libro.",
+    "fetch_failed_many_other": "No se pudieron obtener las portadas de {{count}} libros."
   }
 }

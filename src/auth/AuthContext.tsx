@@ -190,8 +190,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       if (res.status === 204 || res.status === 202) return undefined as T
       const text = await res.text()
-      const body = text ? JSON.parse(text) : {}
-      if (!res.ok) throw new ApiError(res.status, errorMessage(body, `HTTP ${res.status}`))
+      let body
+      try {
+        body = text ? JSON.parse(text) : {}
+      } catch (err) {
+        // A proxy in front of the API (nginx's 502 page) answers in HTML. Say
+        // the request failed rather than surface a JSON SyntaxError, which
+        // callers can't tell apart from a bug.
+        if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`)
+        throw err
+      }
+      if (!res.ok) throw new ApiError(res.status, errorMessage(body, `HTTP ${res.status}`), body?.code, body?.data)
       return body.data as T
     }
 
@@ -338,9 +347,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  // The API's machine-readable discriminator, when it sent one.
+  readonly code?: string
+  // The error envelope's data, for the few errors that carry details, such as
+  // which providers a failed search couldn't reach.
+  readonly data?: unknown
+  constructor(status: number, message: string, code?: string, data?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = typeof code === 'string' ? code : undefined
+    this.data = data
   }
 }

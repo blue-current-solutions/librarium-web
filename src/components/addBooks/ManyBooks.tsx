@@ -24,6 +24,7 @@ import {
 import { pathOf } from '../../lib/places'
 import { Icon } from '../../lib/icons'
 import { useToast } from '../Toast'
+import { coverFetchErrorFor } from '../../lib/coverFetch'
 import CameraView from './CameraView'
 import FoundBook from './FoundBook'
 
@@ -80,13 +81,14 @@ export default function ManyBooks({ destination, places, mediaTypes, onAdded, on
     const wasNew = row.state !== 'have'
     update(row.id, { state: 'adding', result })
     try {
-      const book = await addLookedUpBook(callApi, result, d, mediaTypes, row.identifier ?? null)
+      const book = await addLookedUpBook(callApi, result, d, mediaTypes, row.identifier ?? null,
+        err => toast.show(coverFetchErrorFor(result.title, err, t), { variant: 'error' }))
       update(row.id, { state: 'added', bookId: book.id, locationId: d.locationId, listId: d.listId, wasNew })
       onAdded(book)
     } catch (err) {
       update(row.id, { state: 'failed', error: err instanceof ApiError ? err.message : t('add_books.add_failed', { defaultValue: "Couldn't add the book." }) })
     }
-  }, [callApi, mediaTypes, onAdded, t, update])
+  }, [callApi, mediaTypes, onAdded, t, toast, update])
 
   const lookUp = useCallback(async (row: QueueRow) => {
     update(row.id, { state: 'looking', error: undefined })

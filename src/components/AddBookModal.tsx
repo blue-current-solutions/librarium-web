@@ -10,9 +10,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import ProviderSearchNotice from './ProviderSearchNotice'
+import { searchProviders } from '../lib/providerSearch'
 import { Link } from 'react-router-dom'
 import { useAuth, ApiError } from '../auth/AuthContext'
-import type { Book, BookEdition, ContributorResult, Genre, ISBNLookupResult, Library, MediaType, MergedBookResult, Tag } from '../types'
+import type { Book, BookEdition, ContributorResult, Genre, ISBNLookupResult, Library, LookupProviderStatus, MediaType, MergedBookResult, Tag } from '../types'
 import { fetchLists, type SavedList } from '../lib/lists'
 import { LANGUAGE_OPTIONS } from './AddEditionModal'
 import ContributorRow, { CONTRIBUTOR_ROLES } from './ContributorRow'
@@ -31,6 +33,7 @@ import {
 import { registerScanTarget } from '../lib/barcodeScanner'
 import { barcodeIdentifier, classifyBarcode, editionForIdentifier, pickCameraScan, savableIdentifier, upcLookupCode, type ScannedIdentifier } from '../lib/barcode'
 import { useToast } from './Toast'
+import { coverFetchError, coverFetchErrorFor, settleCoverFetch } from '../lib/coverFetch'
 import { Icon } from '../lib/icons'
 import type { Destination } from '../lib/addBooks'
 
@@ -122,6 +125,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
   const libraryId = embed?.destination.libraryId ?? libraryIdProp
   const { callApi } = useAuth()
   const { t } = useTranslation()
+  const toast = useToast()
 
   // When the caller supplies no library, the first one is preselected rather
   // than left blank: a modal that refuses to do anything until you notice a
@@ -255,6 +259,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
   const [searchResults, setSearchResults] = useState<ISBNLookupResult[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchStatus, setSearchStatus] = useState<LookupProviderStatus[]>([])
   const [searchProgress, setSearchProgress] = useState(0)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -280,10 +285,14 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
     setSearchLoading(true)
     setSearchError(null)
     setSearchResults([])
+    setSearchStatus([])
     try {
-      const results = await callApi<ISBNLookupResult[]>(`/api/v1/lookup/books?q=${encodeURIComponent(query.trim())}`)
-      setSearchResults(results ?? [])
-      if (!results || results.length === 0) setSearchError('No results found.')
+      const found = await searchProviders<ISBNLookupResult>(callApi, 'books', query.trim())
+      setSearchResults(found.results)
+      setSearchStatus(found.providers)
+      // When no provider could be reached the notice below says so; "no
+      // results" would claim the title doesn't exist.
+      if (found.results.length === 0 && !found.unavailable) setSearchError(t('provider_search.no_results', { defaultValue: 'No results found.' }))
     } catch (err) {
       setSearchError(err instanceof ApiError ? err.message : 'Unable to retrieve results — please try again later.')
     } finally {
@@ -433,6 +442,9 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
   async function addScannedBooks() {
     setAddingScanned(true)
     let last: Book | null = null
+    // Covers download alongside the adds; a sweep reports the ones that
+    // failed once, by count, rather than a toast per book.
+    const coverFetches: ReturnType<typeof settleCoverFetch>[] = []
     try {
       for (const entry of addableItems(scanned)) {
         try {
@@ -441,11 +453,12 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
             body: JSON.stringify(bookBodyFromResult(entry.result!, mediaTypes)),
           })
           if (entry.result!.cover_url) {
-            // Best-effort, exactly as the single-book path treats it.
-            callApi(`/api/v1/libraries/${targetLibrary}/books/${book!.id}/cover/fetch`, {
+            // Best-effort, exactly as the single-book path treats it: the
+            // book is added either way, and a failure is reported below.
+            coverFetches.push(settleCoverFetch(callApi(`/api/v1/libraries/${targetLibrary}/books/${book!.id}/cover/fetch`, {
               method: 'POST',
               body: JSON.stringify({ url: entry.result!.cover_url }),
-            }).catch(() => {})
+            })))
           }
           last = book
           setScanned(prev => withItem(prev, entry.code, { status: 'added', bookId: book!.id }))
@@ -454,6 +467,11 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
         }
       }
       if (last) setLastScanSaved(last)
+      void Promise.all(coverFetches).then(results => {
+        const failed = results.filter(r => r.status === 'rejected')
+        if (failed.length === 1) toast.show(coverFetchError(failed[0].reason, t), { variant: 'error' })
+        else if (failed.length > 1) toast.show(t('covers.fetch_failed_many', { count: failed.length, defaultValue: "Couldn't fetch covers for {{count}} books." }), { variant: 'error' })
+      })
     } finally {
       setAddingScanned(false)
     }
@@ -506,7 +524,6 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
 
   // While open, this modal takes hardware scanner scans itself, so a scan
   // replaces the ISBN here instead of opening a second Add Book on top.
-  const toast = useToast()
   const lookupRef = useRef(doISBNLookup)
   const sweepRef = useRef(acceptIntoSession)
   useEffect(() => { lookupRef.current = doISBNLookup; sweepRef.current = acceptIntoSession })
@@ -847,10 +864,11 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
       // Fetch cover from provider result (best-effort)
       const bookId = book!.id
       if (pendingCoverUrl) {
+        const title = (body.title as string | undefined) ?? ''
         callApi(`/api/v1/libraries/${targetLibrary}/books/${bookId}/cover/fetch`, {
           method: 'POST',
           body: JSON.stringify({ url: pendingCoverUrl }),
-        }).catch(() => {})
+        }).catch(err => toast.show(title ? coverFetchErrorFor(title, err, t) : coverFetchError(err, t), { variant: 'error' }))
       }
 
       if (showEdition && saveIdentifier) await attachIdentifier(bookId, saveIdentifier, edition.format === 'audiobook' ? '' : edition.isbn_13)
@@ -1042,6 +1060,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
                 </button>
               </div>
               {searchError && <p className="text-sm text-danger">{searchError}</p>}
+              {!searchLoading && <ProviderSearchNotice providers={searchStatus} />}
               {searchLoading && (
                 <div>
                   <div className="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden">

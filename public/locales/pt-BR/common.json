@@ -874,6 +874,11 @@
     "finish_first": "Adicione ou cancele este livro antes de escanear o próximo.",
     "library_locked": "Aguarde as buscas em andamento terminarem.",
     "loading": "Carregando…",
+    "libraries_failed": "Não foi possível carregar suas bibliotecas.",
+    "retry": "Tentar novamente",
+    "no_library": "Você ainda não tem uma biblioteca",
+    "no_library_note": "Primeiro crie uma biblioteca. Depois, volte aqui para adicionar livros.",
+    "create_library": "Criar uma biblioteca",
     "last_scanned": "Último escaneado",
     "queue": "Fila",
     "filter_all": "Tudo",
@@ -1056,5 +1061,21 @@
     "wrong_type": "Esse arquivo não é uma imagem PNG, JPEG, GIF ou WebP.",
     "no_permission": "Você não tem permissão para alterar isso.",
     "failed": "O envio não foi concluído. Tente de novo."
+  },
+  "provider_search": {
+    "no_results": "Nenhum resultado encontrado.",
+    "unreachable_one": "Não foi possível conectar a {{names}}.",
+    "unreachable_other": "Não foi possível conectar a {{names}}.",
+    "missed_one": "{{names}} não respondeu a tempo.",
+    "missed_other": "{{names}} não responderam a tempo."
+  },
+  "covers": {
+    "no_cover": "Sem capa",
+    "fetch_failed": "Não foi possível buscar a capa. Você pode adicionar uma na página do livro.",
+    "fetch_failed_reason": "Não foi possível buscar a capa: {{reason}}",
+    "fetch_timeout": "O site da capa demorou demais para responder, então o livro ainda não tem capa.",
+    "fetch_failed_for_book": "{{title}}: {{message}}",
+    "fetch_failed_many_one": "Não foi possível buscar a capa de {{count}} livro.",
+    "fetch_failed_many_other": "Não foi possível buscar as capas de {{count}} livros."
   }
 }

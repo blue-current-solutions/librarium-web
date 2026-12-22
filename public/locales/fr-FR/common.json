@@ -874,6 +874,11 @@
     "finish_first": "Ajoutez ou annulez ce livre avant de scanner le suivant.",
     "library_locked": "Attendez la fin des recherches en cours.",
     "loading": "Chargement…",
+    "libraries_failed": "Impossible de charger vos bibliothèques.",
+    "retry": "Réessayer",
+    "no_library": "Vous n'avez pas encore de bibliothèque",
+    "no_library_note": "Les livres sont rangés dans une bibliothèque. Créez-en une, puis revenez y ajouter des livres.",
+    "create_library": "Créer une bibliothèque",
     "last_scanned": "Dernier scanné",
     "queue": "File",
     "filter_all": "Tout",
@@ -1056,5 +1061,21 @@
     "wrong_type": "Ce fichier n'est pas une image PNG, JPEG, GIF ou WebP.",
     "no_permission": "Vous n'avez pas l'autorisation de modifier ceci.",
     "failed": "L'envoi n'a pas abouti. Réessayez."
+  },
+  "provider_search": {
+    "no_results": "Aucun résultat.",
+    "unreachable_one": "{{names}} est injoignable.",
+    "unreachable_other": "{{names}} sont injoignables.",
+    "missed_one": "{{names}} n'a pas répondu à temps.",
+    "missed_other": "{{names}} n'ont pas répondu à temps."
+  },
+  "covers": {
+    "no_cover": "Sans couverture",
+    "fetch_failed": "Impossible de récupérer la couverture. Vous pouvez en ajouter une depuis la page du livre.",
+    "fetch_failed_reason": "Impossible de récupérer la couverture : {{reason}}",
+    "fetch_timeout": "Le site de la couverture a mis trop de temps à répondre, le livre n'a donc pas encore de couverture.",
+    "fetch_failed_for_book": "{{title}} : {{message}}",
+    "fetch_failed_many_one": "Impossible de récupérer la couverture de {{count}} livre.",
+    "fetch_failed_many_other": "Impossible de récupérer les couvertures de {{count}} livres."
   }
 }

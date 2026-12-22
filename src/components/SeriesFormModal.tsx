@@ -13,10 +13,14 @@
 // only one library to pick.
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth, ApiError } from '../auth/AuthContext'
-import type { Genre, Library, Series, SeriesLookupResult, Tag } from '../types'
+import type { Genre, Library, LookupProviderStatus, Series, SeriesLookupResult, Tag } from '../types'
+import ProviderSearchNotice from './ProviderSearchNotice'
+import { searchProviders } from '../lib/providerSearch'
 import { LANGUAGE_OPTIONS } from './AddEditionModal'
 import { TAG_COLORS } from '../lib/tagColours'
+import RemoteCoverThumb from './RemoteCoverThumb'
 
 interface SeriesFormModalProps {
   /** Where a new series is created. Ignored when editing: the row knows. */
@@ -35,6 +39,7 @@ export default function SeriesFormModal({
   libraryId, series, libraries, onClose, onSaved,
 }: SeriesFormModalProps) {
   const { callApi } = useAuth()
+  const { t } = useTranslation()
 
   // Editing acts on the row's own library; creating acts on the picked one.
   // Sending an edit through a different library would 404 rather than move it.
@@ -53,6 +58,7 @@ export default function SeriesFormModal({
   const [searchResults, setSearchResults] = useState<SeriesLookupResult[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchStatus, setSearchStatus] = useState<LookupProviderStatus[]>([])
 
   const [form, setForm] = useState({
     name: series?.name ?? '',
@@ -108,12 +114,14 @@ export default function SeriesFormModal({
     setSearchLoading(true)
     setSearchError(null)
     setSearchResults([])
+    setSearchStatus([])
     try {
-      const results = await callApi<SeriesLookupResult[]>(
-        `/api/v1/lookup/series?q=${encodeURIComponent(searchQuery.trim())}`
-      )
-      setSearchResults(results ?? [])
-      if (!results || results.length === 0) setSearchError('No results found.')
+      const found = await searchProviders<SeriesLookupResult>(callApi, 'series', searchQuery.trim())
+      setSearchResults(found.results)
+      setSearchStatus(found.providers)
+      // When no provider could be reached the notice says so; "no results"
+      // would claim the series doesn't exist.
+      if (found.results.length === 0 && !found.unavailable) setSearchError(t('provider_search.no_results', { defaultValue: 'No results found.' }))
     } catch (err) {
       setSearchError(err instanceof ApiError ? err.message : 'Search failed')
     } finally {
@@ -235,7 +243,8 @@ export default function SeriesFormModal({
                 </button>
               </div>
 
-              {searchError && <p className="text-sm text-red-600 dark:text-red-400">{searchError}</p>}
+              {searchError && <p className="text-sm text-danger">{searchError}</p>}
+              {!searchLoading && <ProviderSearchNotice providers={searchStatus} />}
               {searchLoading && <p className="text-sm text-gray-500 dark:text-gray-400">Searching providers…</p>}
 
               {searchResults.length > 0 && (
@@ -247,9 +256,7 @@ export default function SeriesFormModal({
  <button key={i} type="button" onClick={() => importResult(r)}
  className="w-full text-left rounded-xl border border-line bg-surface-muted p-3 hover:border-blue-400 dark:hover:border-blue-600 hover:bg-accent-surface transition-colors">
  <div className="flex gap-3 items-start">
- {r.cover_url && (
- <img src={r.cover_url} alt="" referrerPolicy="no-referrer" className="w-10 h-14 object-cover rounded flex-shrink-0 bg-gray-200 dark:bg-gray-700" />
- )}
+ {r.cover_url && <RemoteCoverThumb src={r.cover_url} />}
  <div className="flex-1 min-w-0">
  <p className="font-medium text-sm text-content truncate">{r.name}</p>
  {r.description && (

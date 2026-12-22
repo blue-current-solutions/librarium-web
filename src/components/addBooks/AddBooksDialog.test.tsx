@@ -17,7 +17,11 @@ let routes: Record<string, (body: unknown) => unknown> = {}
 
 class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) { super(message); this.status = status }
+  code?: string
+  data?: unknown
+  constructor(status: number, message: string, code?: string, data?: unknown) {
+    super(message); this.status = status; this.code = code; this.data = data
+  }
 }
 
 vi.mock('../../auth/AuthContext', () => ({
@@ -299,6 +303,71 @@ describe('Many books', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /Ready/ })).toHaveTextContent('2'))
   })
 
+  // Reported against 26.11.0: with the providers unreachable, a title search
+  // said "Nothing found for that title."
+  describe('title search', () => {
+    const search = async (title: string) => {
+      open()
+      await waitFor(() => expect(screen.getByLabelText('Library')).toHaveValue('lib-b'))
+      scanInto(screen.getByLabelText('Scan, or type an ISBN, UPC or title'), title)
+    }
+
+    it('names the providers it could not reach instead of saying nothing was found', async () => {
+      routes['GET /api/v1/lookup/books'] = () => {
+        throw new ApiError(502, "Couldn't reach Open Library or Google Books, so the search didn't run.", 'providers_unavailable', {
+          results: [],
+          providers: [
+            { name: 'openlibrary', display_name: 'Open Library', status: 'error', millis: 12 },
+            { name: 'googlebooks', display_name: 'Google Books', status: 'missed', millis: 0 },
+          ],
+        })
+      }
+      await search('Dune')
+      expect(await screen.findByText("Open Library couldn't be reached.")).toBeInTheDocument()
+      expect(screen.getByText("Google Books didn't answer in time.")).toBeInTheDocument()
+      expect(screen.queryByText('Nothing found for that title.')).not.toBeInTheDocument()
+      expect(calls.find(c => c.path.startsWith('/api/v1/lookup/books'))?.path).toContain('include_providers=true')
+    })
+
+    it('says nothing was found, and which provider failed, when the others had nothing', async () => {
+      routes['GET /api/v1/lookup/books'] = () => ({
+        results: [],
+        providers: [
+          { name: 'openlibrary', display_name: 'Open Library', status: 'no_record', millis: 300 },
+          { name: 'hardcover', display_name: 'Hardcover', status: 'error', millis: 40 },
+        ],
+      })
+      await search('Dune')
+      expect(await screen.findByText('Nothing found for that title.')).toBeInTheDocument()
+      expect(screen.getByText("Hardcover couldn't be reached.")).toBeInTheDocument()
+    })
+
+    it('says only that nothing was found when every provider answered', async () => {
+      routes['GET /api/v1/lookup/books'] = () => ({
+        results: [],
+        providers: [{ name: 'openlibrary', display_name: 'Open Library', status: 'no_record', millis: 300 }],
+      })
+      await search('Dune')
+      expect(await screen.findByText('Nothing found for that title.')).toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
+
+    it('shows an error, not "nothing found", when the request itself fails', async () => {
+      routes['GET /api/v1/lookup/books'] = () => { throw new ApiError(502, 'HTTP 502') }
+      await search('Dune')
+      expect(await screen.findByText('HTTP 502')).toBeInTheDocument()
+      expect(screen.queryByText('Nothing found for that title.')).not.toBeInTheDocument()
+    })
+
+    it('still reads the bare list from a server older than the report', async () => {
+      routes['GET /api/v1/lookup/books'] = () => [
+        { provider: 'openlibrary', provider_display: 'Open Library', title: 'Dune', authors: ['Frank Herbert'], isbn_13: '', isbn_10: '' },
+      ]
+      await search('Dune')
+      expect(await screen.findByText('Frank Herbert')).toBeInTheDocument()
+    })
+  })
+
   it('opens on One book', async () => {
     open()
     expect(await screen.findByRole('tab', { name: 'One book' })).toHaveAttribute('aria-selected', 'true')
@@ -358,5 +427,42 @@ describe('Closing', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(await screen.findByText('Close without adding this book?')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+// Opened from the Dashboard: no library given, so the dialog needs the list.
+describe('Opening without a library', () => {
+  it('shows Loading only while the library list is on its way', async () => {
+    let answer!: (ls: unknown) => void
+    routes['GET /api/v1/libraries'] = () => new Promise(resolve => { answer = resolve })
+    open()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    await act(async () => { answer(libraries) })
+    await waitFor(() => expect(screen.getByLabelText('Library')).toHaveValue('lib-b'))
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+  })
+
+  it('says when the list fails, and loads it again on Retry', async () => {
+    routes['GET /api/v1/libraries'] = () => { throw new ApiError(503, 'unavailable') }
+    open()
+    expect(await screen.findByText("Couldn't load your libraries.")).toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+
+    routes['GET /api/v1/libraries'] = () => libraries
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.getByLabelText('Place')).toHaveValue('s3'))
+    expect(screen.queryByText("Couldn't load your libraries.")).not.toBeInTheDocument()
+    expect(calls.filter(c => c.path === '/api/v1/libraries')).toHaveLength(2)
+  })
+
+  it('offers to create a library when there are none', async () => {
+    routes['GET /api/v1/libraries'] = () => []
+    const onClose = vi.fn()
+    open({ onClose })
+    expect(await screen.findByText("You don't have a library yet")).toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(screen.queryByText("Couldn't load your libraries.")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create a library' }))
+    expect(onClose).toHaveBeenCalled()
   })
 })
