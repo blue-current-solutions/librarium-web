@@ -1054,5 +1054,14 @@
     "unreachable_other": "{{names}} couldn't be reached.",
     "missed_one": "{{names}} didn't answer in time.",
     "missed_other": "{{names}} didn't answer in time."
+  },
+  "covers": {
+    "no_cover": "No cover",
+    "fetch_failed": "Couldn't fetch the cover. You can add one from the book's page.",
+    "fetch_failed_reason": "Couldn't fetch the cover: {{reason}}",
+    "fetch_timeout": "The cover's website took too long to answer, so the book has no cover yet.",
+    "fetch_failed_for_book": "{{title}}: {{message}}",
+    "fetch_failed_many_one": "Couldn't fetch the cover for {{count}} book.",
+    "fetch_failed_many_other": "Couldn't fetch covers for {{count}} books."
   }
 }

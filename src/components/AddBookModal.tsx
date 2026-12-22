@@ -33,6 +33,7 @@ import {
 import { registerScanTarget } from '../lib/barcodeScanner'
 import { barcodeIdentifier, classifyBarcode, editionForIdentifier, pickCameraScan, savableIdentifier, upcLookupCode, type ScannedIdentifier } from '../lib/barcode'
 import { useToast } from './Toast'
+import { coverFetchError, coverFetchErrorFor, settleCoverFetch } from '../lib/coverFetch'
 import { Icon } from '../lib/icons'
 import type { Destination } from '../lib/addBooks'
 
@@ -124,6 +125,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
   const libraryId = embed?.destination.libraryId ?? libraryIdProp
   const { callApi } = useAuth()
   const { t } = useTranslation()
+  const toast = useToast()
 
   // When the caller supplies no library, the first one is preselected rather
   // than left blank: a modal that refuses to do anything until you notice a
@@ -439,6 +441,9 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
   async function addScannedBooks() {
     setAddingScanned(true)
     let last: Book | null = null
+    // Covers download alongside the adds; a sweep reports the ones that
+    // failed once, by count, rather than a toast per book.
+    const coverFetches: ReturnType<typeof settleCoverFetch>[] = []
     try {
       for (const entry of addableItems(scanned)) {
         try {
@@ -447,11 +452,12 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
             body: JSON.stringify(bookBodyFromResult(entry.result!, mediaTypes)),
           })
           if (entry.result!.cover_url) {
-            // Best-effort, exactly as the single-book path treats it.
-            callApi(`/api/v1/libraries/${targetLibrary}/books/${book!.id}/cover/fetch`, {
+            // Best-effort, exactly as the single-book path treats it: the
+            // book is added either way, and a failure is reported below.
+            coverFetches.push(settleCoverFetch(callApi(`/api/v1/libraries/${targetLibrary}/books/${book!.id}/cover/fetch`, {
               method: 'POST',
               body: JSON.stringify({ url: entry.result!.cover_url }),
-            }).catch(() => {})
+            })))
           }
           last = book
           setScanned(prev => withItem(prev, entry.code, { status: 'added', bookId: book!.id }))
@@ -460,6 +466,11 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
         }
       }
       if (last) setLastScanSaved(last)
+      void Promise.all(coverFetches).then(results => {
+        const failed = results.filter(r => r.status === 'rejected')
+        if (failed.length === 1) toast.show(coverFetchError(failed[0].reason, t), { variant: 'error' })
+        else if (failed.length > 1) toast.show(t('covers.fetch_failed_many', { count: failed.length, defaultValue: "Couldn't fetch covers for {{count}} books." }), { variant: 'error' })
+      })
     } finally {
       setAddingScanned(false)
     }
@@ -512,7 +523,6 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
 
   // While open, this modal takes hardware scanner scans itself, so a scan
   // replaces the ISBN here instead of opening a second Add Book on top.
-  const toast = useToast()
   const lookupRef = useRef(doISBNLookup)
   const sweepRef = useRef(acceptIntoSession)
   useEffect(() => { lookupRef.current = doISBNLookup; sweepRef.current = acceptIntoSession })
@@ -852,10 +862,11 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
       // Fetch cover from provider result (best-effort)
       const bookId = book!.id
       if (pendingCoverUrl) {
+        const title = (body.title as string | undefined) ?? ''
         callApi(`/api/v1/libraries/${targetLibrary}/books/${bookId}/cover/fetch`, {
           method: 'POST',
           body: JSON.stringify({ url: pendingCoverUrl }),
-        }).catch(() => {})
+        }).catch(err => toast.show(title ? coverFetchErrorFor(title, err, t) : coverFetchError(err, t), { variant: 'error' }))
       }
 
       if (showEdition && saveIdentifier) await attachIdentifier(bookId, saveIdentifier, edition.format === 'audiobook' ? '' : edition.isbn_13)

@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { useToast } from '../../components/Toast'
 import AddBooksDialog from '../../components/addBooks/AddBooksDialog'
 import EditBookModal from '../../components/EditBookModal'
+import RemoteCoverThumb from '../../components/RemoteCoverThumb'
 import SeriesPositionInput from '../../components/SeriesPositionInput'
 import {
   allConditions,
@@ -1903,9 +1904,7 @@ function SeriesMetadataSearchModal({ series, libraryId, onClose, onSaved }: Seri
  className="w-full text-left rounded-xl border border-line bg-surface-muted p-3 hover:border-blue-400 dark:hover:border-blue-600 hover:bg-white dark:hover:bg-gray-700/50 transition-colors"
  >
  <div className="flex gap-3 items-start">
- {r.cover_url && (
- <img src={r.cover_url} alt="" referrerPolicy="no-referrer" className="w-10 h-14 object-cover rounded flex-shrink-0 bg-gray-200 dark:bg-gray-700" />
- )}
+ {r.cover_url && <RemoteCoverThumb src={r.cover_url} />}
  <div className="flex-1 min-w-0">
  <div className="flex items-center gap-2 flex-wrap">
  <p className="font-medium text-sm text-gray-900 dark:text-white">{r.name}</p>

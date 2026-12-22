@@ -20,6 +20,7 @@ import ProviderSearchNotice from './ProviderSearchNotice'
 import { searchProviders } from '../lib/providerSearch'
 import { LANGUAGE_OPTIONS } from './AddEditionModal'
 import { TAG_COLORS } from '../lib/tagColours'
+import RemoteCoverThumb from './RemoteCoverThumb'
 
 interface SeriesFormModalProps {
   /** Where a new series is created. Ignored when editing: the row knows. */
@@ -255,9 +256,7 @@ export default function SeriesFormModal({
  <button key={i} type="button" onClick={() => importResult(r)}
  className="w-full text-left rounded-xl border border-line bg-surface-muted p-3 hover:border-blue-400 dark:hover:border-blue-600 hover:bg-accent-surface transition-colors">
  <div className="flex gap-3 items-start">
- {r.cover_url && (
- <img src={r.cover_url} alt="" referrerPolicy="no-referrer" className="w-10 h-14 object-cover rounded flex-shrink-0 bg-gray-200 dark:bg-gray-700" />
- )}
+ {r.cover_url && <RemoteCoverThumb src={r.cover_url} />}
  <div className="flex-1 min-w-0">
  <p className="font-medium text-sm text-content truncate">{r.name}</p>
  {r.description && (

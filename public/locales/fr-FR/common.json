@@ -1054,5 +1054,14 @@
     "unreachable_other": "{{names}} sont injoignables.",
     "missed_one": "{{names}} n'a pas répondu à temps.",
     "missed_other": "{{names}} n'ont pas répondu à temps."
+  },
+  "covers": {
+    "no_cover": "Sans couverture",
+    "fetch_failed": "Impossible de récupérer la couverture. Vous pouvez en ajouter une depuis la page du livre.",
+    "fetch_failed_reason": "Impossible de récupérer la couverture : {{reason}}",
+    "fetch_timeout": "Le site de la couverture a mis trop de temps à répondre, le livre n'a donc pas encore de couverture.",
+    "fetch_failed_for_book": "{{title}} : {{message}}",
+    "fetch_failed_many_one": "Impossible de récupérer la couverture de {{count}} livre.",
+    "fetch_failed_many_other": "Impossible de récupérer les couvertures de {{count}} livres."
   }
 }

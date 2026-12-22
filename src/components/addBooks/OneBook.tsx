@@ -19,6 +19,7 @@ import { Icon } from '../../lib/icons'
 import { searchProviders } from '../../lib/providerSearch'
 import ProviderSearchNotice from '../ProviderSearchNotice'
 import { useToast } from '../Toast'
+import { coverFetchError } from '../../lib/coverFetch'
 import CameraView from './CameraView'
 import FoundBook from './FoundBook'
 
@@ -172,7 +173,8 @@ export default function OneBook({
     if (!lookup?.merged) return
     setBusy('adding')
     try {
-      const book = await addLookedUpBook(callApi, mergedToResult(lookup.merged, picks), destination, mediaTypes, lookup.identifier)
+      const book = await addLookedUpBook(callApi, mergedToResult(lookup.merged, picks), destination, mediaTypes, lookup.identifier,
+        err => toast.show(coverFetchError(err, t), { variant: 'error' }))
       onAdded(book, !lookup.duplicate)
       clear()
       setText('')

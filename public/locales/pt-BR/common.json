@@ -1054,5 +1054,14 @@
     "unreachable_other": "Não foi possível conectar a {{names}}.",
     "missed_one": "{{names}} não respondeu a tempo.",
     "missed_other": "{{names}} não responderam a tempo."
+  },
+  "covers": {
+    "no_cover": "Sem capa",
+    "fetch_failed": "Não foi possível buscar a capa. Você pode adicionar uma na página do livro.",
+    "fetch_failed_reason": "Não foi possível buscar a capa: {{reason}}",
+    "fetch_timeout": "O site da capa demorou demais para responder, então o livro ainda não tem capa.",
+    "fetch_failed_for_book": "{{title}}: {{message}}",
+    "fetch_failed_many_one": "Não foi possível buscar a capa de {{count}} livro.",
+    "fetch_failed_many_other": "Não foi possível buscar as capas de {{count}} livros."
   }
 }

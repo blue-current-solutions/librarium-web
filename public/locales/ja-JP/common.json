@@ -995,5 +995,13 @@
     "no_results": "結果が見つかりませんでした。",
     "unreachable_other": "{{names}}に接続できませんでした。",
     "missed_other": "{{names}}から時間内に応答がありませんでした。"
+  },
+  "covers": {
+    "no_cover": "表紙なし",
+    "fetch_failed": "表紙を取得できませんでした。本のページから追加できます。",
+    "fetch_failed_reason": "表紙を取得できませんでした: {{reason}}",
+    "fetch_timeout": "表紙のサイトの応答に時間がかかりすぎたため、まだ表紙がありません。",
+    "fetch_failed_for_book": "{{title}}: {{message}}",
+    "fetch_failed_many_other": "{{count}} 冊の表紙を取得できませんでした。"
   }
 }
