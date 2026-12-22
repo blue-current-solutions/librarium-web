@@ -47,6 +47,7 @@ await i18n.use(initReactI18next).init({
 })
 
 const { default: AddBooksDialog } = await import('./AddBooksDialog')
+const { default: BookSeries } = await import('../BookSeries')
 
 const hybrids: MergedBookResult = {
   title: { value: 'Hybrids', source: 'hardcover', source_display: 'Hardcover', alternatives: [] },
@@ -186,6 +187,35 @@ describe('Edit details first', () => {
     expect(screen.queryByText('Close without adding this book?')).not.toBeInTheDocument()
   })
 
+  const fillOmnibus = async (end: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add to a series' }))
+    const series = screen.getByLabelText('Series')
+    await waitFor(() => expect(series.querySelectorAll('option')).toHaveLength(2))
+    fireEvent.change(series, { target: { value: 'hgttg' } })
+    fireEvent.change(screen.getByLabelText('Volume number'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Last volume it covers'), { target: { value: end } })
+  }
+
+  it('does not create a book with an invalid omnibus span', async () => {
+    await editFirst()
+    await fillOmnibus('1')
+    expect(screen.getByText(common.book_series.end_before_start)).toBeInTheDocument()
+    await save() // Even a programmatic submit bypassing the disabled button.
+    expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/books'))).toHaveLength(0)
+  })
+
+  it('shows partial success after a series 400 without leaving a duplicate create action', async () => {
+    await editFirst()
+    await fillOmnibus('3')
+    routes['POST /api/v1/libraries/lib-b/series/hgttg/books'] = () => { throw new ApiError(400, 'invalid span') }
+    await save()
+    expect(await screen.findByText(/not all series memberships could be saved/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: common.book_series.view_saved_book })).toHaveAttribute('href', '/libraries/lib-b/books/book-1')
+    expect(screen.queryByRole('button', { name: /Add to Book Collection/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Added Hybrids')).not.toBeInTheDocument()
+    expect(calls.filter(c => c.method === 'POST' && c.path === '/api/v1/libraries/lib-b/books')).toHaveLength(1)
+  })
+
   it('puts the book in a series at a tenth position', async () => {
     await editFirst()
     fireEvent.click(await screen.findByRole('button', { name: '+ Add to a series' }))
@@ -199,7 +229,32 @@ describe('Edit details first', () => {
     await save()
     await screen.findByText('Added Hybrids')
     expect(calls.find(c => c.method === 'POST' && c.path === '/api/v1/libraries/lib-b/series/hgttg/books')?.body)
-      .toEqual({ book_id: 'book-1', position: 0.1 })
+      // A blank end box goes as null: the row is the whole membership, and an
+      // omnibus span saved before has to be clearable from it.
+      .toEqual({ book_id: 'book-1', position: 0.1, position_end: null })
+  })
+})
+
+describe('New series from an existing book', () => {
+  it('retries only the membership when series creation succeeded', async () => {
+    const seriesPath = '/api/v1/libraries/lib-b/series'
+    const membershipPath = `${seriesPath}/new-series/books`
+    routes[`GET ${seriesPath}`] = () => []
+    routes[`POST ${seriesPath}`] = () => ({ id: 'new-series' })
+    routes[`POST ${membershipPath}`] = () => { throw new ApiError(400, 'invalid span') }
+    const onChanged = vi.fn()
+    render(<MemoryRouter><BookSeries libraryId="lib-b" bookId="book-1" refs={[]} onChanged={onChanged} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: '+ Add to a series' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Series' }), { target: { value: '__new__' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /New series/ }), { target: { value: 'Test series' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(common.book_series.create_partial)).toBeInTheDocument()
+    expect(onChanged).not.toHaveBeenCalled()
+
+    routes[`POST ${membershipPath}`] = () => null
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(calls.filter(c => c.method === 'POST').map(c => c.path)).toEqual([seriesPath, membershipPath, membershipPath])
   })
 })
 

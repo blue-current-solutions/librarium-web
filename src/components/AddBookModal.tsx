@@ -21,7 +21,7 @@ import ContributorRow, { CONTRIBUTOR_ROLES } from './ContributorRow'
 import { joinWithAbove } from '../lib/contributors'
 import MediaTypeSelect from './MediaTypeSelect'
 import SeriesRowsField from './SeriesRowsField'
-import { saveSeriesRows, type SeriesRowDraft } from '../lib/seriesRows'
+import { hasInvalidSeriesRows, saveSeriesRows, type SeriesRowDraft } from '../lib/seriesRows'
 import MergedLookup from './MergedLookup'
 import { hasAnyField, mergedToResult } from '../lib/mergedLookup'
 import { TAG_COLORS } from '../lib/tagColours'
@@ -97,7 +97,7 @@ interface AddBookModalProps {
   libraries?: Library[]
   mediaTypes: MediaType[]
   onClose: () => void
-  onSaved: (book: Book) => void
+  onSaved: (book: Book, outcome?: { seriesIncomplete: true }) => void
   /** Called when an ISBN scan finds a book already in the library. */
   onDuplicate?: (book: Book) => void
   /** Pre-fill and auto-trigger an ISBN lookup when the modal opens. */
@@ -166,6 +166,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
   // Series belong to a library, so picking another library drops the rows.
   const [seriesDraft, setSeriesDraft] = useState<{ libraryId: string; rows: SeriesRowDraft[] }>({ libraryId: '', rows: [] })
   const seriesRows = seriesDraft.libraryId === targetLibrary ? seriesDraft.rows : []
+  const invalidSeries = hasInvalidSeriesRows(seriesRows)
   const setSeriesRows = (rows: SeriesRowDraft[]) => setSeriesDraft({ libraryId: targetLibrary, rows })
 
   useEffect(() => {
@@ -802,6 +803,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isLoading || invalidSeries) return
     setError(null); setIsLoading(true)
     try {
       const body: Record<string, unknown> = {
@@ -875,7 +877,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
       for (const id of selectedShelfIds)
         await callApi(`/api/v1/me/lists/${id}/books/${bookId}`, { method: 'POST' }).catch(() => {})
       // The create route takes no series, so they go on once the book exists.
-      await saveSeriesRows(callApi, targetLibrary, bookId, seriesRows, new Map())
+      const seriesSaved = await saveSeriesRows(callApi, targetLibrary, bookId, seriesRows, new Map())
       if (embed && embed.destination.readStatus !== 'unread') {
         await callApi(`/api/v1/books/${bookId}/me`, {
           method: 'PUT',
@@ -883,7 +885,11 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
         }).catch(() => {})
       }
 
-      onSaved(book)
+      if (seriesSaved) onSaved(book)
+      else {
+        if (!embed) toast.show(t('book_series.add_partial', { title: book.title }), { variant: 'error' })
+        onSaved(book, { seriesIncomplete: true })
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to save book')
     } finally { setIsLoading(false) }
@@ -1472,7 +1478,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
           <button type="button" onClick={onClose} className="lb-btn ghost">
             {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
-          <button type="submit" form="book-form" className="lb-btn disabled:opacity-50" disabled={isLoading || !form.title || !form.media_type_id}>
+          <button type="submit" form="book-form" className="lb-btn disabled:opacity-50" disabled={isLoading || invalidSeries || !form.title || !form.media_type_id}>
             {isLoading ? t('add_books.adding', { defaultValue: 'Adding…' }) : embed.addLabel}
           </button>
         </div>
@@ -1548,7 +1554,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
             Cancel
           </button>
           {mode === 'manual' && (
-            <button type="submit" form="book-form" disabled={isLoading || !form.title || !form.media_type_id}
+            <button type="submit" form="book-form" disabled={isLoading || invalidSeries || !form.title || !form.media_type_id}
               className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors">
               {isLoading ? 'Saving…' : 'Add book'}
             </button>

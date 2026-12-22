@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { usePermissions } from '../../lib/permissions'
 import { Navigate, useParams, Link, useOutletContext, useLocation, useNavigate } from 'react-router-dom'
@@ -10,12 +11,12 @@ import BookCover, { BookCoverThumb } from '../../components/BookCover'
 import SeriesFormModal from '../../components/SeriesFormModal'
 import ProviderSearchNotice from '../../components/ProviderSearchNotice'
 import { searchProviders } from '../../lib/providerSearch'
-import { useTranslation } from 'react-i18next'
 import { useToast } from '../../components/Toast'
 import AddBooksDialog from '../../components/addBooks/AddBooksDialog'
 import EditBookModal from '../../components/EditBookModal'
 import RemoteCoverThumb from '../../components/RemoteCoverThumb'
 import SeriesPositionInput from '../../components/SeriesPositionInput'
+import { coveredPositions, formatPosition, formatSpan, lastPosition, parseSpanEnd, seriesPositionError } from '../../lib/seriesSpan'
 import {
   allConditions,
   conditionLabel,
@@ -1393,7 +1394,6 @@ function SeriesLinkSuggestionModal({ libraryId, book, series, suggestedPosition,
 
 // ─── Series tab ───────────────────────────────────────────────────────────────
 
-const formatPosition = (pos: number) => pos % 1 === 0 ? pos.toFixed(0) : pos.toFixed(1)
 
 const TOTAL_SERIES_FIELDS = 9
 
@@ -1531,6 +1531,7 @@ interface AddToSeriesModalProps {
 
 function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, initialPosition, initialQuery, onClose, onSaved }: AddToSeriesModalProps) {
   const { callApi } = useAuth()
+  const { t } = useTranslation()
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', handler)
@@ -1544,6 +1545,13 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
   const [position, setPosition] = useState(
     editEntry ? String(editEntry.position) : initialPosition != null ? String(initialPosition) : ''
   )
+  // The last volume an omnibus covers. Blank for an ordinary volume.
+  const [positionEnd, setPositionEnd] = useState(
+    editEntry?.stored_position_end != null ? String(editEntry.stored_position_end) : ''
+  )
+  const positionError = seriesPositionError(position, positionEnd)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const isFirstRun = useRef(true)
 
@@ -1565,13 +1573,26 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selected) return
-    await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books`, {
-      method: 'POST',
- body: JSON.stringify({ book_id: selected.id, position: Number(position) || 1 }),
- }).catch(() => {})
- onSaved()
- }
+    if (!selected || !position || saving || positionError) return
+    setSaving(true)
+    setSaveFailed(false)
+    try {
+      await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books`, {
+        method: 'POST',
+        // Null explicitly clears a saved span.
+        body: JSON.stringify({
+          book_id: selected.id,
+          position: Number(position),
+          position_end: parseSpanEnd(positionEnd),
+        }),
+      })
+      onSaved()
+    } catch {
+      setSaveFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
 
  return (
  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -1630,10 +1651,22 @@ function AddToSeriesModal({ libraryId, seriesId, existingBookIds, editEntry, ini
  placeholder="e.g. 1, 2, 1.5"
  className="w-full rounded-lg border border-line-strong dark:bg-gray-800 dark:text-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
  </div>
+            <div>
+              <label htmlFor="series-entry-end" className="block text-sm font-medium text-content-secondary mb-1">
+                {t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
+              </label>
+              <SeriesPositionInput id="series-entry-end" value={positionEnd}
+                onChange={e => setPositionEnd(e.target.value)}
+                placeholder={t('book_series.end_placeholder', { defaultValue: 'For an omnibus, e.g. 3' })}
+                aria-invalid={!!positionError}
+                className="w-full rounded-lg border border-line-strong bg-surface text-content px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
+              {positionError && <p className="mt-1 text-xs text-danger">{t(positionError)}</p>}
+              {saveFailed && <p role="alert" className="mt-1 text-xs text-danger">{t('book_series.failed')}</p>}
+            </div>
  <div className="flex gap-3 pt-1">
  <button type="button" onClick={onClose}
  className="flex-1 rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-content-secondary hover:bg-surface-muted transition-colors">Cancel</button>
- <button type="submit" disabled={!selected || !position}
+ <button type="submit" disabled={!selected || !position || saving || !!positionError}
  className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors">
  {editEntry ? 'Save' : 'Add'}
             </button>
@@ -2218,9 +2251,7 @@ function SeriesVolumeCover({
           </div>
         )}
         <span className="absolute bottom-0 right-0 bg-black/75 text-white text-[10px] font-bold leading-none px-1.5 py-0.5 rounded-tl">
-          {positionEnd != null && positionEnd > position
-            ? `${formatPosition(position)}-${formatPosition(positionEnd)}`
-            : formatPosition(position)}
+          {formatSpan(position, positionEnd)}
         </span>
       </div>
     </div>
@@ -2331,9 +2362,10 @@ function SeriesMetadataProposalCard({ proposal, onAccept, onReject }: { proposal
 }
 
 function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject }: { proposal: AIMetadataProposal; existingArcCount: number; onAccept: (id: string, body?: Record<string, unknown>) => void; onReject: (id: string) => void }) {
+ const { t } = useTranslation()
  const payload = proposal.payload as SeriesArcsPayload
  const [selected, setSelected] = useState<Set<number>>(new Set(payload.arcs?.map((_, i) => i) ?? []))
- const [assignBooks, setAssignBooks] = useState(true)
+ const [assignBooks, setAssignBooks] = useState(false)
 
  if (!payload.arcs || payload.arcs.length === 0) {
  return (
@@ -2350,17 +2382,13 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
 
   const apply = () => {
     if (selected.size === 0) return
-    if (existingArcCount > 0) {
-      const msg = `This will delete the ${existingArcCount} existing arc${existingArcCount === 1 ? '' : 's'} on this series and replace ${existingArcCount === 1 ? 'it' : 'them'} with ${selected.size} new arc${selected.size === 1 ? '' : 's'}. Books will be re-grouped by the new volume ranges. Continue?`
-      if (!confirm(msg)) return
-    }
+    // Older servers still replace arcs on proposal acceptance.
+    if (existingArcCount > 0 && !confirm(t('book_series.arcs_legacy_warning'))) return
     const all = selected.size === payload.arcs.length
     const body: Record<string, unknown> = { assign_books: assignBooks }
     if (!all) body.arc_indices = Array.from(selected).sort((a, b) => a - b)
     onAccept(proposal.id, body)
   }
-
-  const isReplace = existingArcCount > 0
 
   return (
     <div className="rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/40 dark:bg-purple-950/30 p-4">
@@ -2368,9 +2396,7 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
         <div>
           <p className="text-sm font-semibold text-purple-900 dark:text-purple-200">AI suggestion: arcs</p>
           <p className="text-xs text-purple-700/80 dark:text-purple-300/70">
-            {isReplace
-              ? `Accepting will replace the ${existingArcCount} existing arc${existingArcCount === 1 ? '' : 's'} on this series.`
-              : 'Pick which arcs to create.'}
+            {t('book_series.arcs_additive')}
           </p>
         </div>
         <button onClick={() => onReject(proposal.id)} className="text-xs text-content-muted hover:text-danger">Dismiss</button>
@@ -2395,7 +2421,7 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
       <label className="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
         <input type="checkbox" checked={assignBooks} onChange={e => setAssignBooks(e.target.checked)}
           className="h-4 w-4 rounded border-line-strong" />
-        <span className="text-xs text-content-secondary">Auto-assign books in suggested ranges to their arcs</span>
+        <span className="text-xs text-content-secondary">{t('book_series.arcs_assign_unsorted')}</span>
       </label>
       <div className="flex gap-2 justify-end">
         <button onClick={() => onReject(proposal.id)}
@@ -2404,7 +2430,7 @@ function SeriesArcsProposalCard({ proposal, existingArcCount, onAccept, onReject
         </button>
         <button onClick={apply} disabled={selected.size === 0}
           className="rounded-md bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-700 disabled:opacity-50">
-          {isReplace ? 'Replace arcs' : 'Create selected arcs'}
+          {t('book_series.arcs_create_selected')}
         </button>
       </div>
     </div>
@@ -2753,6 +2779,11 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
     finally { setIsLoading(false) }
   }, [callApi, libraryId, seriesId])
 
+  // The header's "N / M volumes" is the series' own count, so a change to an
+  // entry has to re-read the series too: setting or clearing an omnibus span
+  // moves it, and before that the header kept the old number until a reload.
+  const refreshEntries = () => { void load(); void reloadSeries() }
+
   const suggestSeriesMetadata = async () => {
     if (isSuggestingMetadata) return
     setIsSuggestingMetadata(true)
@@ -2839,7 +2870,7 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
   const removeEntry = async (bookId: string) => {
     if (!confirm('Remove this book from the series?')) return
     await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books/${bookId}`, { method: 'DELETE' }).catch(() => {})
-    load()
+    refreshEntries()
   }
 
   // Show a loading state until the series is fetched. The rest of the body
@@ -2850,9 +2881,13 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
 
   // Build merged list: real entries + ghost rows for missing integer positions.
   // Upper bound is whichever is larger: highest entry/volume position we have, or total_count.
-  const existingPositions = new Set(entries.map(e => e.position))
+  //
+  // An omnibus covers its span, not just its first volume: "Vols. 1-3" at
+  // position one means two and three are on the shelf, not missing. The same
+  // rule the server counts the header's volumes by, so the two agree.
+  const existingPositions = coveredPositions(entries)
   const volumeByPosition = new Map(volumes.map(v => [v.position, v]))
-  const maxEntryPos = entries.length > 0 ? Math.max(...entries.map(e => e.position)) : 0
+  const maxEntryPos = entries.length > 0 ? Math.max(...entries.map(lastPosition)) : 0
   const maxVolumePos = volumes.length > 0 ? Math.max(...volumes.map(v => v.position)) : 0
   const upperBound = Math.max(Math.floor(maxEntryPos), Math.floor(maxVolumePos), series.total_count ?? 0)
 
@@ -3205,7 +3240,7 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
           initialPosition={addHint?.position}
           initialQuery={addHint?.query}
           onClose={() => { setShowAdd(false); setAddHint(null) }}
-          onSaved={() => { setShowAdd(false); setAddHint(null); load() }}
+          onSaved={() => { setShowAdd(false); setAddHint(null); refreshEntries() }}
         />
       )}
       {editEntry && (
@@ -3215,7 +3250,7 @@ function SeriesDetailView({ seriesId, libraryId, setExtraCrumbs, onBack }: Serie
           existingBookIds={entries.map(e => e.book_id)}
           editEntry={editEntry}
           onClose={() => setEditEntry(null)}
-          onSaved={() => { setEditEntry(null); load() }}
+          onSaved={() => { setEditEntry(null); refreshEntries() }}
         />
       )}
       {showMetaSearch && (

@@ -526,10 +526,13 @@ export interface SeriesEntry {
    * The last volume a container covers, for an omnibus or a bind-up. Null on
    * an ordinary book, which occupies one position rather than a span.
    *
-   * Derived by the server from what the book contains, so it agrees with the
-   * contained rows by construction.
+   * The larger of what was saved on the membership and what the book's
+   * contents imply, so an omnibus bought as one book can say "1-3" without
+   * every volume inside it being a record of its own.
    */
   position_end?: number | null
+  stored_position_end?: number | null
+  contained_positions?: number[]
   book_id: string
   arc_id: string | null
   title: string
@@ -590,6 +593,12 @@ export interface BookSeriesRef {
   series_id: string
   series_name: string
   position: number
+  /**
+   * The last volume the book covers in this series, for an omnibus. Null on
+   * an ordinary book; absent from a server older than the field.
+   */
+  position_end?: number | null
+  stored_position_end?: number | null
 }
 
 export interface MergedFieldOption {

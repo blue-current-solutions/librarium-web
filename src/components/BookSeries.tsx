@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../auth/AuthContext'
 import type { BookSeriesRef, Series } from '../types'
 import SeriesPositionInput from './SeriesPositionInput'
+import { formatPosition, formatSpan, hasSpan, parseSpanEnd, seriesPositionError } from '../lib/seriesSpan'
 
 /**
  * The series a book belongs to, and the controls to change that.
@@ -33,7 +34,10 @@ export default function BookSeries({
   const [adding, setAdding] = useState(false)
   const [naming, setNaming] = useState(false)
   const [draft, setDraft] = useState('')
+  const [createdSeriesId, setCreatedSeriesId] = useState<string | null>(null)
   const [position, setPosition] = useState('')
+  // The last volume an omnibus covers; blank for a single volume.
+  const [positionEnd, setPositionEnd] = useState('')
   const [picked, setPicked] = useState('')
   const [error, setError] = useState<string | null>(null)
   const nameInput = useRef<HTMLInputElement>(null)
@@ -70,7 +74,11 @@ export default function BookSeries({
     }
   }
 
-  const reset = () => { setAdding(false); setNaming(false); setDraft(''); setPosition(''); setPicked('') }
+  const reset = () => {
+    setAdding(false); setNaming(false); setDraft(''); setPosition(''); setPositionEnd(''); setPicked('')
+    setCreatedSeriesId(null)
+    setError(null)
+  }
 
   /** Position is optional. Left blank it goes to the end of what is there. */
   const nextPosition = () =>
@@ -78,37 +86,50 @@ export default function BookSeries({
       ? Number(position)
       : Math.max(0, ...all.filter(s => s.id === picked).map(() => 0), ...refs.map(r => r.position)) + 1
 
-  const addToExisting = () =>
-    run(async () => {
-      if (!picked) return
+  const positionError = seriesPositionError(position, positionEnd, naming ? 1 : nextPosition())
+
+  const addToExisting = () => {
+    if (!picked || busy || positionError) return
+    return run(async () => {
       await callApi(`/api/v1/libraries/${libraryId}/series/${picked}/books`, {
         method: 'POST',
-        body: JSON.stringify({ book_id: bookId, position: nextPosition() }),
+        body: JSON.stringify({ book_id: bookId, position: nextPosition(), position_end: parseSpanEnd(positionEnd) }),
       })
       reset()
     })
+  }
 
   /**
    * Start a series from this book.
    *
-   * One step, because a series with nothing in it is not a thing anybody wants
-   * and the reader is already looking at its first volume.
+   * If attachment fails after creation, retry against the same series ID.
    */
-  const createAndAdd = () =>
-    run(async () => {
-      const name = draft.trim()
-      if (!name) { reset(); return }
-      const made = await callApi<Series>(`/api/v1/libraries/${libraryId}/series`, {
+  const createAndAdd = () => {
+    const name = draft.trim()
+    if (busy || positionError || !name) return
+    return run(async () => {
+      let seriesId = createdSeriesId
+      if (!seriesId) {
+        const made = await callApi<Series>(`/api/v1/libraries/${libraryId}/series`, {
+          method: 'POST',
+          body: JSON.stringify({ name }),
+        })
+        if (!made?.id) throw new Error('no series came back')
+        seriesId = made.id
+        setCreatedSeriesId(seriesId)
+        loadSeries()
+      }
+      await callApi(`/api/v1/libraries/${libraryId}/series/${seriesId}/books`, {
         method: 'POST',
-        body: JSON.stringify({ name }),
-      })
-      if (!made?.id) throw new Error('no series came back')
-      await callApi(`/api/v1/libraries/${libraryId}/series/${made.id}/books`, {
-        method: 'POST',
-        body: JSON.stringify({ book_id: bookId, position: position.trim() !== '' ? Number(position) : 1 }),
+        body: JSON.stringify({
+          book_id: bookId,
+          position: position.trim() !== '' ? Number(position) : 1,
+          position_end: parseSpanEnd(positionEnd),
+        }),
       })
       reset()
     })
+  }
 
   const remove = (seriesId: string) =>
     run(() => callApi(
@@ -136,10 +157,17 @@ export default function BookSeries({
                 {ref.series_name}
               </span>
               <span className="block text-xs text-content-muted">
-                {t('book_series.volume', {
-                  position: formatPosition(ref.position),
-                  defaultValue: `Vol. ${formatPosition(ref.position)}`,
-                })}
+                {/* An omnibus says which volumes it prints, not just the
+                    first, or it reads as a second copy of volume one. */}
+                {hasSpan(ref.position, ref.position_end)
+                  ? t('book_series.volumes', {
+                    range: formatSpan(ref.position, ref.position_end),
+                    defaultValue: `Vols. ${formatSpan(ref.position, ref.position_end)}`,
+                  })
+                  : t('book_series.volume', {
+                    position: formatPosition(ref.position),
+                    defaultValue: `Vol. ${formatPosition(ref.position)}`,
+                  })}
               </span>
             </span>
           </Link>
@@ -159,11 +187,11 @@ export default function BookSeries({
           <input
             ref={nameInput}
             value={draft}
-            disabled={busy}
+            disabled={busy || !!createdSeriesId}
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter') { e.preventDefault(); void createAndAdd() }
-              if (e.key === 'Escape') reset()
+              if (e.key === 'Escape' && !busy) reset()
             }}
             placeholder={t('book_series.name_placeholder', { defaultValue: 'Name the series…' })}
             aria-label={t('book_series.new', { defaultValue: 'New series' })}
@@ -171,11 +199,12 @@ export default function BookSeries({
             style={{ minWidth: '12rem' }}
           />
           <PositionInput value={position} onChange={setPosition} disabled={busy} t={t} />
-          <button type="button" className="lb-btn sm" disabled={busy || !draft.trim()}
+          <SpanEndInput value={positionEnd} onChange={setPositionEnd} disabled={busy} invalid={!!positionError} t={t} />
+          <button type="button" className="lb-btn sm" disabled={busy || !draft.trim() || !!positionError}
             onClick={() => void createAndAdd()}>
             {t('common.save', { defaultValue: 'Save' })}
           </button>
-          <button type="button" className="lb-btn ghost sm" onClick={reset}>
+          <button type="button" className="lb-btn ghost sm" disabled={busy} onClick={reset}>
             {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
         </div>
@@ -197,7 +226,8 @@ export default function BookSeries({
             <option value="__new__">{t('book_series.new', { defaultValue: 'New series…' })}</option>
           </select>
           <PositionInput value={position} onChange={setPosition} disabled={busy} t={t} />
-          <button type="button" className="lb-btn sm" disabled={busy || !picked}
+          <SpanEndInput value={positionEnd} onChange={setPositionEnd} disabled={busy} invalid={!!positionError} t={t} />
+          <button type="button" className="lb-btn sm" disabled={busy || !picked || !!positionError}
             onClick={() => void addToExisting()}>
             {t('common.save', { defaultValue: 'Save' })}
           </button>
@@ -216,7 +246,8 @@ export default function BookSeries({
         </button>
       )}
 
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {(adding || naming) && positionError && <p className="text-xs text-danger">{t(positionError)}</p>}
+      {error && <p role="alert" className="text-xs text-danger">{createdSeriesId ? t('book_series.create_partial') : error}</p>}
     </div>
   )
 }
@@ -242,5 +273,27 @@ function PositionInput({ value, onChange, disabled, t }: {
   )
 }
 
-/** 3 rather than 3.0, and 4.5 kept. The same rule the book page already uses. */
-const formatPosition = (pos: number) => (pos % 1 === 0 ? pos.toFixed(0) : pos.toFixed(1))
+/**
+ * The last volume an omnibus covers. Optional: left blank the book sits at one
+ * position, which is every ordinary volume.
+ */
+function SpanEndInput({ value, onChange, disabled, invalid, t }: {
+  value: string
+  onChange: (v: string) => void
+  disabled: boolean
+  invalid: boolean
+  t: (k: string, o?: Record<string, unknown>) => string
+}) {
+  return (
+    <SeriesPositionInput
+      value={value}
+      disabled={disabled}
+      onChange={e => onChange(e.target.value)}
+      placeholder={t('book_series.end', { defaultValue: 'To' })}
+      aria-label={t('book_series.end_label', { defaultValue: 'Last volume it covers' })}
+      aria-invalid={invalid}
+      className="lb-field"
+      style={{ width: '6rem' }}
+    />
+  )
+}
