@@ -5,7 +5,9 @@ import { announceCollectionChanged } from '../../lib/collectionEvents'
 import { useAuth, ApiError } from '../../auth/AuthContext'
 import { usePermissions } from '../../lib/permissions'
 import type { Crumb, LibraryOutletContext } from '../../components/LibraryOutlet'
-import type { Book, BookEdition, Copy, CopyLocation, Vocabulary, EditionFile, Loan, MyBook, ReadingSession, BookSeriesRef, ContributorResult, MergedBookResult, MergedFieldResult, StorageLocation, BrowseEntry, ISBNLookupResult } from '../../types'
+import type { Book, BookEdition, Copy, CopyLocation, Vocabulary, EditionFile, Loan, MyBook, ReadingSession, BookSeriesRef, ContributorResult, MergedBookResult, MergedFieldResult, StorageLocation, BrowseEntry, ISBNLookupResult, LookupProviderStatus } from '../../types'
+import ProviderSearchNotice from '../../components/ProviderSearchNotice'
+import { searchProviders } from '../../lib/providerSearch'
 import { AddEditionModal } from '../../components/AddEditionModal'
 import EditBookModal from '../../components/EditBookModal'
 import LoanFormModal from '../../components/LoanFormModal'
@@ -1208,6 +1210,7 @@ function MergedMetadataModal({ book, editions, libraryId, bookId, onClose, onApp
   const [searchResults, setSearchResults] = useState<ISBNLookupResult[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchStatus, setSearchStatus] = useState<LookupProviderStatus[]>([])
 
   // For each field key, the chosen alternative source (undefined = use primary)
   const [altChoice, setAltChoice] = useState<Record<string, string>>({})
@@ -1286,11 +1289,14 @@ function MergedMetadataModal({ book, editions, libraryId, bookId, onClose, onApp
     // (or a previous pick) — otherwise the results list below stays hidden
     // behind `!merged` and a title search silently appears to do nothing.
     setMerged(null)
-    setSearchLoading(true); setSearchError(null); setSearchResults([])
+    setSearchLoading(true); setSearchError(null); setSearchResults([]); setSearchStatus([])
     try {
-      const results = await callApi<ISBNLookupResult[]>(`/api/v1/lookup/books?q=${encodeURIComponent(q)}`)
-      setSearchResults(results ?? [])
-      if (!results || results.length === 0) setSearchError('No results found.')
+      const found = await searchProviders<ISBNLookupResult>(callApi, 'books', q)
+      setSearchResults(found.results)
+      setSearchStatus(found.providers)
+      // When no provider could be reached the notice says so; "no results"
+      // would claim the title doesn't exist.
+      if (found.results.length === 0 && !found.unavailable) setSearchError(t('provider_search.no_results', { defaultValue: 'No results found.' }))
     } catch (err) {
       setSearchError(err instanceof ApiError ? err.message : 'Unable to retrieve results — please try again later.')
     } finally {
@@ -1452,6 +1458,7 @@ function MergedMetadataModal({ book, editions, libraryId, bookId, onClose, onApp
                 </button>
               </div>
               {searchError && <p className="text-sm text-danger">{searchError}</p>}
+              {!searchLoading && <ProviderSearchNotice providers={searchStatus} />}
               {searchLoading && <p className="text-sm text-content-subtle">Searching providers…</p>}
               {!merged && searchResults.length > 0 && (
                 <div className="space-y-2">

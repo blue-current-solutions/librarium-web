@@ -10,9 +10,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import ProviderSearchNotice from './ProviderSearchNotice'
+import { searchProviders } from '../lib/providerSearch'
 import { Link } from 'react-router-dom'
 import { useAuth, ApiError } from '../auth/AuthContext'
-import type { Book, BookEdition, ContributorResult, Genre, ISBNLookupResult, Library, MediaType, MergedBookResult, Tag } from '../types'
+import type { Book, BookEdition, ContributorResult, Genre, ISBNLookupResult, Library, LookupProviderStatus, MediaType, MergedBookResult, Tag } from '../types'
 import { fetchLists, type SavedList } from '../lib/lists'
 import { LANGUAGE_OPTIONS } from './AddEditionModal'
 import ContributorRow, { CONTRIBUTOR_ROLES } from './ContributorRow'
@@ -256,6 +258,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
   const [searchResults, setSearchResults] = useState<ISBNLookupResult[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchStatus, setSearchStatus] = useState<LookupProviderStatus[]>([])
   const [searchProgress, setSearchProgress] = useState(0)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -281,10 +284,14 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
     setSearchLoading(true)
     setSearchError(null)
     setSearchResults([])
+    setSearchStatus([])
     try {
-      const results = await callApi<ISBNLookupResult[]>(`/api/v1/lookup/books?q=${encodeURIComponent(query.trim())}`)
-      setSearchResults(results ?? [])
-      if (!results || results.length === 0) setSearchError('No results found.')
+      const found = await searchProviders<ISBNLookupResult>(callApi, 'books', query.trim())
+      setSearchResults(found.results)
+      setSearchStatus(found.providers)
+      // When no provider could be reached the notice below says so; "no
+      // results" would claim the title doesn't exist.
+      if (found.results.length === 0 && !found.unavailable) setSearchError(t('provider_search.no_results', { defaultValue: 'No results found.' }))
     } catch (err) {
       setSearchError(err instanceof ApiError ? err.message : 'Unable to retrieve results — please try again later.')
     } finally {
@@ -1047,6 +1054,7 @@ export default function AddBookModal({ libraryId: libraryIdProp, libraries, medi
                 </button>
               </div>
               {searchError && <p className="text-sm text-danger">{searchError}</p>}
+              {!searchLoading && <ProviderSearchNotice providers={searchStatus} />}
               {searchLoading && (
                 <div>
                   <div className="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden">

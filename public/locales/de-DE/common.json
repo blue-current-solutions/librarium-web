@@ -860,6 +860,11 @@
     "finish_first": "Füge dieses Buch hinzu oder brich ab, bevor du das nächste scannst.",
     "library_locked": "Warte, bis die laufenden Suchen fertig sind.",
     "loading": "Wird geladen…",
+    "libraries_failed": "Deine Bibliotheken konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "no_library": "Du hast noch keine Bibliothek",
+    "no_library_note": "Erstelle zuerst eine Bibliothek. Kehre dann hierher zurück, um Bücher hinzuzufügen.",
+    "create_library": "Bibliothek erstellen",
     "last_scanned": "Zuletzt gescannt",
     "queue": "Warteschlange",
     "filter_all": "Alle",
@@ -1042,6 +1047,13 @@
     "wrong_type": "Diese Datei ist kein PNG-, JPEG-, GIF- oder WebP-Bild.",
     "no_permission": "Du darfst das nicht ändern.",
     "failed": "Das Hochladen hat nicht geklappt. Versuch es noch einmal."
+  },
+  "provider_search": {
+    "no_results": "Keine Ergebnisse gefunden.",
+    "unreachable_one": "{{names}} war nicht erreichbar.",
+    "unreachable_other": "{{names}} waren nicht erreichbar.",
+    "missed_one": "{{names}} hat nicht rechtzeitig geantwortet.",
+    "missed_other": "{{names}} haben nicht rechtzeitig geantwortet."
   },
   "covers": {
     "no_cover": "Kein Cover",

@@ -18,6 +18,8 @@ permissions:
 
 jobs:
   crowdin:
+    # This fork must not sync the upstream translation project.
+    if: github.repository == 'FireBall1725/librarium-web'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
